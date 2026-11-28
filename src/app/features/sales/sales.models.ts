@@ -29,8 +29,8 @@ export interface SalesDoc {
   /** Facture issue de BL et avoirs. */
   origin?: 'delivery' | null; linesLocked?: boolean; creditEffect?: CreditEffect | null; sourceRefs?: { quotationNumber?: string; quotationVersion?: number; proformaNumber?: string } | null;
   id: string; number: string | null; status: string; type?: 'invoice' | 'credit_note'; customerId: string; customer: { name: string; code?: string | null; taxId?: string | null; phone?: string | null; email?: string | null; address?: Address | null; shippingAddress?: Address | null };
-  /** Facture validée : corrections successives des coordonnées imprimées. */
-  customerCorrections?: CustomerCorrection[];
+  /** Facture validée : coordonnées à imprimer si corrigées (`customer` reste la donnée client) et corrections successives. */
+  printedCustomer?: PrintedCustomer | null; customerCorrections?: CustomerCorrection[];
   deliveryAddress?: AddressSnapshot | null; paymentTerms?: string | null; paymentTermsCustom?: boolean;
   issueDate?: string; validUntil?: string; deliveryDate?: string; lines: DocLine[]; totals: DocTotals;
   /** Ancienne remise globale (documents antérieurs), remise globale recopiée sur les lignes, remise supplémentaire en montant. */

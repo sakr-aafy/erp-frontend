@@ -109,7 +109,8 @@ import { QtyPipe } from '../../shared/pipes/quantity.pipe';
       @if (kind() === 'invoices' && d()!.status === 'validated' && d()!.type === 'invoice') {
         <div class="card client" style="margin-top:16px"><div class="client-head"><h3>Coordonnées imprimées sur la facture</h3>
             @if (canCorrectCustomer()) {<button mat-stroked-button type="button" (click)="correctCustomer()"><app-icon name="edit" />Modifier les coordonnées du client</button>}</div>
-          <p class="who"><strong>{{ d()!.customer.name }}</strong>@for (line of coordinates(d()!.customer); track $index) {<span>{{ line }}</span>}</p>
+          <p class="who"><strong>{{ printed().name }}</strong>@for (line of coordinates(printed()); track $index) {<span>{{ line }}</span>}</p>
+          @if (d()!.printedCustomer) {<p class="muted small">Utilisées sur le PDF uniquement : la fiche client et les listes ne changent pas.</p>}
           @if (d()!.customerCorrections?.length) {<div class="history"><h4>Historique des corrections</h4>
             @for (c of d()!.customerCorrections!; track $index) {<div class="fix"><span><strong>{{ c.at | date: 'dd/MM/yyyy HH:mm' }}</strong> — {{ c.reason }} <span class="muted">· {{ c.userName }}</span></span>
               <span class="muted">Avant : {{ c.before.name }}@for (line of coordinates(c.before); track $index) { · {{ line }}}</span></div>}</div>}</div>
@@ -216,6 +217,8 @@ export class DocDetail {
       case 'delivery-notes': return d.status === 'draft';
     }
   }
+  /** Coordonnées qui figurent sur le PDF. */
+  printed = (): PrintedCustomer => { const d = this.d()!; return d.printedCustomer ?? d.customer; };
   canCorrectCustomer = () => this.can('update') && this.auth.has('invoices:validate');
   coordinates(c: PrintedCustomer) {
     const a = c.address; const town = [a?.postalCode, a?.city].filter(Boolean).join(' ');
@@ -223,7 +226,7 @@ export class DocDetail {
   }
   correctCustomer() {
     const d = this.d()!;
-    this.open(CustomerDetailsDialog, { id: d.id, number: d.number, customer: d.customer }, 'Coordonnées de la facture corrigées');
+    this.open(CustomerDetailsDialog, { id: d.id, number: d.number, customer: this.printed() }, 'Coordonnées de la facture corrigées');
   }
   pdf() { this.dl.openPdf(`/${this.kind()}/${this.id()}/pdf`).subscribe({ error: (e) => this.toast.error(errorMessage(e)) }); }
   send() {

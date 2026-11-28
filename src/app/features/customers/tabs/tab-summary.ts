@@ -7,15 +7,16 @@ import { EmptyState } from '../../../shared/components/empty-state';
 import { MoneyPipe } from '../../../shared/pipes/money.pipe';
 import { KIND_ICON, KIND_LABEL, METHOD_LABEL, txStatus } from '../customer.labels';
 import { CustomerSummary } from '../customer.types';
+import { NewDocumentButtons } from '../new-document-buttons';
 
 interface Op { key: string; icon: string; title: string; date: string; status: { label: string; chip: string } | null; amount: number | null; link: unknown[] }
 
 /** Onglet Résumé : coordonnées principales, situation commerciale et dernières opérations réelles (devis, factures, avoirs, BL, paiements). */
 @Component({
   selector: 'app-tab-summary',
-  imports: [RouterLink, DatePipe, Icon, EmptyState, MoneyPipe, PhoneLink],
+  imports: [RouterLink, DatePipe, Icon, EmptyState, MoneyPipe, PhoneLink, NewDocumentButtons],
   template: `
-    <h2 class="h">Vue d’ensemble</h2>
+    <div class="top"><h2 class="h">Vue d’ensemble</h2><app-new-document-buttons [customer]="c()" /></div>
     <div class="cols">
       <section class="card">
         <h3>Coordonnées principales</h3>
@@ -63,7 +64,7 @@ interface Op { key: string; icon: string; title: string; date: string; status: {
             <strong class="amt">{{ o.amount | money }}</strong></li>}</ul>
       } @else {<app-empty-state icon="receipt_long" message="Aucune opération pour ce client." />}
     </section>`,
-  styles: `.h{margin:0 0 14px;font-size:16px;font-weight:600}h3{margin:0 0 12px;font-size:15px;font-weight:600}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+  styles: `.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}.h{margin:0;font-size:16px;font-weight:600}h3{margin:0 0 12px;font-size:15px;font-weight:600}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
     .info{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}.info li{display:flex;align-items:flex-start;gap:12px;min-width:0;overflow-wrap:anywhere}.info app-icon{color:var(--brand);margin-top:2px;flex:none}.ext{--icon-size:.875rem;margin:0!important}
     .v{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}.v small,.terms small{font-size:11px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)}
     .primary{padding:10px 12px;margin:2px -12px;background:var(--brand-50);border-radius:var(--r-md)}.pname{font-weight:600}.role{color:var(--text-2)}.sub{display:flex;align-items:center;gap:8px;margin-top:2px}.sub app-icon{--icon-size:.95rem;margin:0}

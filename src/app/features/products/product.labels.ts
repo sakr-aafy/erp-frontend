@@ -22,7 +22,12 @@ export const ACTIVITY_ICON: Record<string, string> = {
   technical_changed: 'edit', status_changed: 'sync_alt', document_added: 'attach_file', document_removed: 'delete', stock_setting_changed: 'warehouse', cost_changed: 'calculate', goods_received: 'move_to_inbox', stock_transfer: 'swap_vert', stock_changed: 'inventory',
 };
 export const STOCK_CHIP: Record<string, string> = { ok: 'ok', out: 'danger', below_min: 'warn', above_max: 'warn', negative: 'danger' };
-export const TX_GROUPS = [{ value: '', label: 'Toutes les transactions' }, { value: 'purchases', label: 'Achats' }, { value: 'sales', label: 'Ventes' }, { value: 'stock', label: 'Stock' }, { value: 'imports', label: 'Importations' }];
+/** Types de documents de l'onglet Transactions (mêmes libellés que le serveur). */
+export const TX_KINDS: Record<string, string> = {
+  quotation: 'Devis', proforma: 'Facture proforma', invoice: 'Facture de vente', credit_note: 'Avoir', delivery_note: 'Bon de livraison',
+  purchase_order: 'Commande fournisseur', goods_receipt: 'Bon de réception', purchase_invoice: 'Facture d’achat',
+  import_file: 'Dossier d’importation', cost_history: 'Coût de revient', stock_movement: 'Mouvement de stock',
+};
 export const PHASE_CHIP: Record<string, string> = { 'En cours': 'warn', 'Terminé': 'ok', 'Annulé': 'off' };
 export const SERIAL_STATUS: Record<string, string> = { available: 'Disponible', sold: 'Vendu', returned: 'Retourné', scrapped: 'Mis au rebut' };
 export const formatBytes = (n: number) => (n < 1024 ? `${n} o` : n < 1048576 ? `${(n / 1024).toFixed(1)} Ko` : `${(n / 1048576).toFixed(1)} Mo`);

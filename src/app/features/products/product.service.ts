@@ -7,7 +7,7 @@ import { ActivityDto, DocumentDto, DocumentsView, Paged, PricingPreview, StockTa
 export interface ProductQuery {
   page: number; limit: number; q?: string; categoryId?: string; subCategoryId?: string; productId?: string; kind?: string; status?: string; supplierId?: string; warehouseId?: string; stockState?: string; belowCost?: boolean; sort?: string;
 }
-export interface TxQuery { page: number; limit: number; group?: string; type?: string; status?: string; from?: string; to?: string; q?: string; warehouseId?: string }
+export interface TxQuery { page: number; limit: number; type?: string; status?: string; from?: string; to?: string; q?: string; warehouseId?: string }
 
 @Injectable({ providedIn: 'root' })
 export class ProductService {

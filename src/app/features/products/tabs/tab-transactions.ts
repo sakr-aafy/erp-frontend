@@ -19,7 +19,7 @@ import { ExportMenu } from '../../../shared/components/export-menu';
 import { Icon } from '../../../shared/components/icon';
 import { Skeleton } from '../../../shared/components/skeleton';
 import { ProductDto } from '../../../shared/models/api.models';
-import { PHASE_CHIP, TX_GROUPS } from '../product.labels';
+import { PHASE_CHIP, TX_KINDS } from '../product.labels';
 import { ProductService } from '../product.service';
 import { TxRow } from '../product.types';
 
@@ -30,13 +30,14 @@ import { TxRow } from '../product.types';
   template: `
     <div class="top"><div><h2>Transactions de l’article</h2><p class="muted">Cet onglet affiche automatiquement toutes les opérations concernant l’article.</p></div>
       @if (allowed().length) {<app-export-menu [path]="'/products/' + p().id + '/transactions/export'" [params]="exportParams()" />}</div>
-    <div class="groups" role="tablist" aria-label="Catégories de transactions">@for (g of groupsOf(); track g.value) {<button type="button" role="tab" class="g" [class.on]="group() === g.value" [attr.aria-selected]="group() === g.value" (click)="setGroup(g.value)">{{ g.label }}</button>}</div>
     <div class="card">
       <div class="toolbar-row">
         <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Référence</mat-label><app-icon matPrefix name="search" /><input matInput [formControl]="q" placeholder="N° de document" /></mat-form-field>
-        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Du</mat-label><input matInput type="date" [value]="from()" (change)="from.set($any($event.target).value); reload()" /></mat-form-field>
-        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Au</mat-label><input matInput type="date" [value]="to()" (change)="to.set($any($event.target).value); reload()" /></mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Type de document</mat-label>
+          <mat-select [value]="type()" (selectionChange)="type.set($event.value); reload()"><mat-option value="">Tous</mat-option>@for (k of kinds(); track k.value) {<mat-option [value]="k.value">{{ k.label }}</mat-option>}</mat-select></mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Statut</mat-label><mat-select [value]="status()" (selectionChange)="status.set($event.value); reload()"><mat-option value="">Tous</mat-option>@for (s of statuses; track s.v) {<mat-option [value]="s.v">{{ s.l }}</mat-option>}</mat-select></mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="date"><mat-label>Du</mat-label><input matInput type="date" [value]="from()" (change)="from.set($any($event.target).value); reload()" /></mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="date"><mat-label>Au</mat-label><input matInput type="date" [value]="to()" (change)="to.set($any($event.target).value); reload()" /></mat-form-field>
       </div>
       @if (loading() && !rows().length) {<app-skeleton />}
       @else if (!rows().length) {<app-empty-state icon="receipt_long" [message]="allowed().length ? 'Aucune transaction ne correspond aux critères.' : 'Votre rôle ne donne accès à aucun type de transaction.'" />}
@@ -60,28 +61,28 @@ import { TxRow } from '../product.types';
       }
       <mat-paginator [length]="total()" [pageSize]="pageSize()" [pageIndex]="page()" [pageSizeOptions]="[10, 20, 50]" (page)="onPage($event)" />
     </div>`,
-  styles: `.top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}h2{margin:0;font-size:16px;font-weight:600}.top p{margin:2px 0 0;font-size:13px}.groups{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.g{padding:6px 16px;border:1px solid var(--border-strong);border-radius:999px;background:var(--surface);font:inherit;font-size:13px;font-weight:500;color:var(--text-2);cursor:pointer}
-    .g:hover{border-color:var(--brand);color:var(--brand)}.g:focus-visible{outline:none;box-shadow:var(--ring)}.g.on{background:var(--brand);border-color:var(--brand);color:#fff}.code{font-weight:600;color:var(--brand);text-decoration:none}.small{font-size:12px}.sr{position:absolute;width:1px;height:1px;overflow:hidden}
+  styles: `.top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}h2{margin:0;font-size:16px;font-weight:600}.top p{margin:2px 0 0;font-size:13px}.date{width:150px!important}
+    .code{font-weight:600;color:var(--brand);text-decoration:none}.small{font-size:12px}.sr{position:absolute;width:1px;height:1px;overflow:hidden}
     table.compact th,table.compact td{padding:0 8px!important}table.compact th.mat-mdc-header-cell{font-size:11px}.out{color:var(--danger)}.in{color:var(--brand)}`,
 })
 export class TabTransactions {
   p = input.required<ProductDto>();
   private svc = inject(ProductService); private toast = inject(ToastService); private dl = inject(DownloadService); private destroy = inject(DestroyRef); private ref = inject(ReferenceDataService);
   cols = ['type', 'num', 'date', 'party', 'qty', 'price', 'cur', 'total', 'wh', 'status', 'act']; phaseChip = PHASE_CHIP;
-  rows = signal<TxRow[]>([]); total = signal(0); loading = signal(true); page = signal(0); pageSize = signal(20); allowed = signal<string[]>([]); allowedGroups = signal<string[]>([]);
-  group = signal(''); from = signal(''); to = signal(''); status = signal(''); q = new FormControl('', { nonNullable: true });
-  exportParams = () => ({ group: this.group(), status: this.status(), from: this.from(), to: this.to(), q: this.q.value });
-  groupsOf = () => TX_GROUPS.filter((g) => !g.value || this.allowedGroups().includes(g.value) || this.allowedGroups().length === 0);
+  rows = signal<TxRow[]>([]); total = signal(0); loading = signal(true); page = signal(0); pageSize = signal(20); allowed = signal<string[]>([]);
+  type = signal(''); from = signal(''); to = signal(''); status = signal(''); q = new FormControl('', { nonNullable: true });
+  exportParams = () => ({ type: this.type(), status: this.status(), from: this.from(), to: this.to(), q: this.q.value });
+  /** Seuls les types que le rôle peut consulter sont proposés. */
+  kinds = () => Object.entries(TX_KINDS).filter(([value]) => this.allowed().includes(value)).map(([value, label]) => ({ value, label }));
   statuses = [{ v: 'pending', l: 'En attente' }, { v: 'sent', l: 'Envoyé' }, { v: 'confirmed', l: 'Confirmée' }, { v: 'partially_received', l: 'Partiellement reçue' }, { v: 'received', l: 'Reçue' }, { v: 'validated', l: 'Validé' }, { v: 'draft', l: 'Brouillon' }, { v: 'accepted', l: 'Accepté' }, { v: 'cancelled', l: 'Annulé' }];
   amount = (r: TxRow, minor: number) => { const base = this.ref.data()?.baseCurrency; if (r.currency && r.currency !== base) { const d = this.ref.decimalsOf(r.currency); return (minor / 10 ** d).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d }); } return this.ref.format(minor); };
   constructor() { this.q.valueChanges.pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroy)).subscribe(() => this.reload()); effect(() => { void this.p(); }); }
   ngOnInit() { this.load(); }
-  setGroup(g: string) { this.group.set(g); this.reload(); }
   reload() { this.page.set(0); this.load(); }
   load() {
     this.loading.set(true);
-    this.svc.transactions(this.p().id, { page: this.page() + 1, limit: this.pageSize(), group: this.group(), status: this.status(), from: this.from(), to: this.to(), q: this.q.value }).subscribe({
-      next: (r) => { this.rows.set(r.items); this.total.set(r.total); this.allowed.set(r.allowedKinds); this.allowedGroups.set(r.groups); this.loading.set(false); },
+    this.svc.transactions(this.p().id, { page: this.page() + 1, limit: this.pageSize(), type: this.type(), status: this.status(), from: this.from(), to: this.to(), q: this.q.value }).subscribe({
+      next: (r) => { this.rows.set(r.items); this.total.set(r.total); this.allowed.set(r.allowedKinds); this.loading.set(false); },
       error: (e) => { this.toast.error(errorMessage(e)); this.loading.set(false); },
     });
   }

@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, effect, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -10,7 +10,6 @@ import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { debounceTime, distinctUntilChanged } from 'rxjs';
-import { AuthService } from '../../../core/authentication/auth.service';
 import { errorMessage } from '../../../core/services/api';
 import { DownloadService } from '../../../core/services/download.service';
 import { ToastService } from '../../../core/services/toast.service';
@@ -21,15 +20,15 @@ import { Customer2 } from '../../../shared/models/api.models';
 import { MoneyPipe } from '../../../shared/pipes/money.pipe';
 import { DOC_STATUS, KIND_ICON, KIND_LABEL, txStatus } from '../customer.labels';
 import { CustomerService } from '../customer.service';
+import { NewDocumentButtons } from '../new-document-buttons';
 import { DocKind, TxRow } from '../customer.types';
 
 /** Onglet Transactions : lit les documents réels des modules Devis, Proforma, Factures, Avoirs et Bons de livraison. */
 @Component({
   selector: 'app-tab-transactions',
-  imports: [ReactiveFormsModule, DatePipe, RouterLink, MatTableModule, MatPaginatorModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, Icon, EmptyState, Skeleton, MoneyPipe],
+  imports: [ReactiveFormsModule, DatePipe, RouterLink, MatTableModule, MatPaginatorModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, Icon, EmptyState, Skeleton, MoneyPipe, NewDocumentButtons],
   template: `
-    <div class="top"><h2>Historique commercial</h2>
-      @if (canQuote()) {<a mat-flat-button color="primary" [routerLink]="['/quotations', 'new']" [queryParams]="{ customerId: c().id }"><app-icon name="add" />Nouveau devis</a>}</div>
+    <div class="top"><h2>Historique commercial</h2><app-new-document-buttons [customer]="c()" /></div>
     <div class="card">
       <div class="toolbar-row">
         <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Référence</mat-label><app-icon matPrefix name="search" /><input matInput [formControl]="q" placeholder="DEV-2026-…" /></mat-form-field>
@@ -58,17 +57,16 @@ import { DocKind, TxRow } from '../customer.types';
       }
       <mat-paginator [length]="total()" [pageSize]="pageSize()" [pageIndex]="page()" [pageSizeOptions]="[10, 20, 50]" (page)="onPage($event)" />
     </div>`,
-  styles: `.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}h2{margin:0;font-size:16px;font-weight:600}.kind{display:inline-flex;gap:6px;align-items:center;color:var(--text-2);white-space:nowrap}.date{width:150px!important}.sr{position:absolute;width:1px;height:1px;overflow:hidden}`,
+  styles: `.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}h2{margin:0;font-size:16px;font-weight:600}.kind{display:inline-flex;gap:6px;align-items:center;color:var(--text-2);white-space:nowrap}.date{width:150px!important}.sr{position:absolute;width:1px;height:1px;overflow:hidden}`,
 })
 export class TabTransactions {
   c = input.required<Customer2>(); allowed = input<DocKind[]>([]);
-  private svc = inject(CustomerService); private toast = inject(ToastService); private dl = inject(DownloadService); private auth = inject(AuthService); private destroy = inject(DestroyRef);
+  private svc = inject(CustomerService); private toast = inject(ToastService); private dl = inject(DownloadService); private destroy = inject(DestroyRef);
   cols = ['ref', 'type', 'date', 'ht', 'ttc', 'status', 'actions']; label = KIND_LABEL; icon = KIND_ICON; docStatus = DOC_STATUS;
   statuses = ['pending', 'sent', 'accepted', 'refused', 'expired', 'converted', 'cancelled', 'draft', 'validated', 'unpaid', 'partial', 'paid'];
   rows = signal<TxRow[]>([]); total = signal(0); loading = signal(true); page = signal(0); pageSize = signal(20);
   kinds = signal<DocKind[]>([]);
   type = signal<DocKind | ''>(''); status = signal(''); from = signal(''); to = signal(''); q = new FormControl('', { nonNullable: true });
-  canQuote = computed(() => this.auth.has('quotations:create') && this.c().canSell);
   st = txStatus;
   constructor() {
     this.q.valueChanges.pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroy)).subscribe(() => this.reload());

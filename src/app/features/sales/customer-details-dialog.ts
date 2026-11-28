@@ -7,10 +7,10 @@ import { MatInputModule } from '@angular/material/input';
 import { errorMessage } from '../../core/services/api';
 import { Icon } from '../../shared/components/icon';
 import { CYCLE_DIALOG } from './cycle/dialog.styles';
-import { SalesDoc } from './sales.models';
+import { PrintedCustomer } from './sales.models';
 import { SalesService } from './sales.service';
 
-export interface CustomerDetailsData { id: string; number: string | null; customer: SalesDoc['customer'] }
+export interface CustomerDetailsData { id: string; number: string | null; customer: PrintedCustomer }
 
 /** Coordonnées imprimées d'une facture validée : fiche client et montants inchangés, chaque correction est conservée. */
 @Component({
@@ -20,7 +20,7 @@ export interface CustomerDetailsData { id: string; number: string | null; custom
     <h2 mat-dialog-title>Coordonnées sur la facture {{ data.number }}</h2>
     <mat-dialog-content><form class="body" [formGroup]="form" (submit)="$event.preventDefault(); save()">
       @if (error()) {<p class="err" role="alert"><app-icon name="error" />{{ error() }}</p>}
-      <p class="note warn" role="status">Seules les coordonnées imprimées sur cette facture changent : la fiche client n’est pas modifiée, numéro, lignes et montants restent identiques, et l’ancienne version est conservée dans l’historique. Faites confirmer cette pratique par votre comptable.</p>
+      <p class="note warn" role="status">Seules les coordonnées imprimées sur cette facture changent : la fiche client n’est pas modifiée, les listes, numéro, lignes et montants restent identiques, et l’ancienne version est conservée dans l’historique. Faites confirmer cette pratique par votre comptable.</p>
       <div class="grid">
         <mat-form-field appearance="outline" class="wide"><mat-label>Raison sociale / Nom</mat-label><input matInput formControlName="name" maxlength="150" />@if (form.controls.name.invalid) {<mat-error>2 caractères minimum</mat-error>}</mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Matricule fiscal</mat-label><input matInput formControlName="taxId" maxlength="40" /></mat-form-field>
