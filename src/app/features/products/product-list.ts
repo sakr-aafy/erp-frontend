@@ -27,7 +27,7 @@ import { RowAction, RowActions } from '../../shared/components/row-actions';
 import { Skeleton } from '../../shared/components/skeleton';
 import { HasPermissionDirective } from '../../shared/directives/has-permission.directive';
 import { ProductDto } from '../../shared/models/api.models';
-import { MoneyPipe } from '../../shared/pipes/money.pipe';
+import { MoneyPipe, MoneyValuePipe } from '../../shared/pipes/money.pipe';
 import { ProductActions } from './product-actions.service';
 import { ProductThumb } from './product-thumb';
 import { SupplierPicker } from '../../shared/components/supplier-picker';
@@ -37,17 +37,25 @@ import { STATUS_CHIP } from './product.labels';
 import { SupplierRef } from './product-form.model';
 import { ProductService } from './product.service';
 
-type Col = 'photo' | 'reference' | 'name' | 'category' | 'unit' | 'purchase' | 'sale' | 'margin' | 'vat' | 'stock' | 'status' | 'actions';
-const LABELS: Record<Col, string> = { photo: 'Photo', reference: 'Code article', name: 'Désignation', category: 'Catégorie', unit: 'Unité de vente', purchase: 'Prix d’achat HT', sale: 'Prix de vente HT', margin: 'Marge', vat: 'TVA', stock: 'Stock disponible', status: 'Statut', actions: 'Actions' };
-const OPTIONAL: Col[] = ['photo', 'category', 'unit', 'purchase', 'sale', 'margin', 'vat', 'stock'];
-const DEFAULT_VISIBLE: Col[] = ['photo', 'category', 'purchase', 'sale', 'margin', 'vat', 'stock'];
+type Col = 'photo' | 'reference' | 'name' | 'category' | 'unit' | 'purchase' | 'sale' | 'saleTtc' | 'margin' | 'vat' | 'stock' | 'status' | 'actions';
+const LABELS: Record<Col, string> = { photo: 'Photo', reference: 'Code article', name: 'Désignation', category: 'Catégorie', unit: 'Unité de vente', purchase: 'Prix d’achat HT', sale: 'Prix de vente HT', saleTtc: 'Prix de vente TTC', margin: 'Marge', vat: 'TVA', stock: 'Stock disponible', status: 'Statut', actions: 'Actions' };
+const OPTIONAL: Col[] = ['photo', 'category', 'unit', 'purchase', 'sale', 'saleTtc', 'margin', 'vat', 'stock'];
+const DEFAULT_VISIBLE: Col[] = ['photo', 'category', 'purchase', 'sale', 'saleTtc', 'margin', 'vat', 'stock'];
 const STORE = 'machimex.products.columns';
-const load = (): Col[] => { try { const v = JSON.parse(localStorage.getItem(STORE) ?? 'null') as Col[] | null; if (Array.isArray(v)) return v.filter((c) => OPTIONAL.includes(c)); } catch { /* stockage indisponible */ } return DEFAULT_VISIBLE; };
+/** Préférences enregistrées. Ancien format (simple liste, antérieur à la colonne TTC) : les choix sont repris et la colonne TTC est ajoutée. */
+const load = (): Col[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(STORE) ?? 'null') as Col[] | { v: 2; cols: Col[] } | null;
+    const saved = Array.isArray(v) ? [...v, 'saleTtc' as Col] : v?.cols;
+    if (saved) return saved.filter((c) => OPTIONAL.includes(c));
+  } catch { /* stockage indisponible */ }
+  return DEFAULT_VISIBLE;
+};
 
 @Component({
   selector: 'app-product-list',
   imports: [ReactiveFormsModule, RouterLink, MatTableModule, MatPaginatorModule, MatSortModule, MatButtonModule, Icon, MatMenuModule, MatFormFieldModule, MatInputModule, MatCheckboxModule, MatSelectModule,
-    MatSlideToggleModule, PageHeader, EmptyState, Skeleton, ExportMenu, HasPermissionDirective, MoneyPipe, RowActions, ProductThumb, SupplierPicker, ArticleSearch],
+    MatSlideToggleModule, PageHeader, EmptyState, Skeleton, ExportMenu, HasPermissionDirective, MoneyPipe, MoneyValuePipe, RowActions, ProductThumb, SupplierPicker, ArticleSearch],
   template: `
     <div class="page">
       <app-page-header title="Produits / Articles" subtitle="Catalogue des machines, équipements, pièces et services">
@@ -77,7 +85,7 @@ const load = (): Col[] => { try { const v = JSON.parse(localStorage.getItem(STOR
           @if (auth.has('costCalculation:view')) {<mat-slide-toggle [checked]="belowCost()" (change)="belowCost.set($event.checked); reload()">Vendus sous le coût</mat-slide-toggle>}
           <span class="spacer"></span>
           <button mat-stroked-button type="button" [matMenuTriggerFor]="colmenu" aria-label="Choisir les colonnes visibles"><app-icon name="table_view" />Colonnes</button>
-          <mat-menu #colmenu="matMenu"><div class="cols" (click)="$event.stopPropagation()">@for (c of optional; track c) {@if (allowed(c)) {<mat-checkbox [checked]="visible().includes(c)" (change)="toggleCol(c, $event.checked)">{{ labels[c] }}</mat-checkbox>}}
+          <mat-menu #colmenu="matMenu"><div class="cols" (click)="$event.stopPropagation()">@for (c of optional; track c) {@if (allowed(c)) {<mat-checkbox [checked]="visible().includes(c)" (change)="toggleCol(c, $event.checked)">{{ labels[c] }}@if (c === 'sale' || c === 'saleTtc') { ({{ unit() }})}</mat-checkbox>}}
             <button mat-button type="button" (click)="resetCols()">Réinitialiser</button></div></mat-menu>
         </div>
         @if (loading() && !items().length) {<app-skeleton />}
@@ -89,12 +97,14 @@ const load = (): Col[] => { try { const v = JSON.parse(localStorage.getItem(STOR
             <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef mat-sort-header="name">Désignation</th><td mat-cell *matCellDef="let p" data-label="Désignation"><a [routerLink]="[p.id]" class="lnk"><strong>{{ p.name }}</strong></a>@if (p.kind === 'service') {<span class="chip off">Service</span>}</td></ng-container>
             <ng-container matColumnDef="category"><th mat-header-cell *matHeaderCellDef>Catégorie</th><td mat-cell *matCellDef="let p" data-label="Catégorie">{{ p.familyName ?? '—' }}@if (p.subName) {<br><span class="muted">› {{ p.subName }}</span>}</td></ng-container>
             <ng-container matColumnDef="unit"><th mat-header-cell *matHeaderCellDef>Unité</th><td mat-cell *matCellDef="let p" data-label="Unité">{{ p.unitName ?? p.unitCode }}</td></ng-container>
-            <ng-container matColumnDef="purchase"><th mat-header-cell *matHeaderCellDef mat-sort-header="purchasePriceMinor" class="r">Prix d’achat HT</th><td mat-cell *matCellDef="let p" class="r" data-label="Prix d’achat HT">
+            <ng-container matColumnDef="purchase"><th mat-header-cell *matHeaderCellDef mat-sort-header="purchasePriceMinor" arrowPosition="before" class="r">Prix d’achat HT</th><td mat-cell *matCellDef="let p" class="r num" data-label="Prix d’achat HT">
               @if (p.estimateRate !== null) {≈ {{ p.estimatedPurchaseMinor | money }}<br><span class="muted small">{{ foreignText(p) }} · estimé</span>}
               @else if (p.purchasePriceMinor !== null) {{{ p.purchasePriceMinor | money }}@if (p.purchaseCurrency) {<br><span class="muted small">{{ foreignText(p) }}</span>}} @else {—}</td></ng-container>
-            <ng-container matColumnDef="sale"><th mat-header-cell *matHeaderCellDef mat-sort-header="salePriceMinor" class="r">Prix de vente HT</th>
-              <td mat-cell *matCellDef="let p" class="r" data-label="Prix de vente HT" [style.color]="p.belowCost ? 'var(--danger)' : null">{{ p.salePriceMinor | money }}@if (p.belowCost) {<app-icon class="ico" name="warning" title="Prix de vente inférieur au coût de revient" />}</td></ng-container>
-            <ng-container matColumnDef="margin"><th mat-header-cell *matHeaderCellDef class="r">Marge</th><td mat-cell *matCellDef="let p" class="r" data-label="Marge">@if (p.marginMinor !== null) {{{ p.marginMinor | money }}@if (p.marginRatePct !== null) {<br><span class="muted small">{{ p.marginRatePct }} %</span>}} @else {—}</td></ng-container>
+            <ng-container matColumnDef="sale"><th mat-header-cell *matHeaderCellDef mat-sort-header="salePriceMinor" arrowPosition="before" class="r price">Prix de vente HT ({{ unit() }})</th>
+              <td mat-cell *matCellDef="let p" class="r num price" [attr.data-label]="'Prix de vente HT (' + unit() + ')'" [style.color]="p.belowCost ? 'var(--danger)' : null">@if (p.belowCost) {<app-icon class="ico" name="warning" title="Prix de vente inférieur au coût de revient" />}{{ p.salePriceMinor | moneyValue }}</td></ng-container>
+            <ng-container matColumnDef="saleTtc"><th mat-header-cell *matHeaderCellDef class="r price">Prix de vente TTC ({{ unit() }})</th>
+              <td mat-cell *matCellDef="let p" class="r num price" [attr.data-label]="'Prix de vente TTC (' + unit() + ')'" [attr.title]="p.saleTtcMinor === null ? 'Aucune règle de TVA validée pour ce code' : null">{{ p.saleTtcMinor | moneyValue }}</td></ng-container>
+            <ng-container matColumnDef="margin"><th mat-header-cell *matHeaderCellDef class="r">Marge</th><td mat-cell *matCellDef="let p" class="r num" data-label="Marge">@if (p.marginMinor !== null) {{{ p.marginMinor | money }}@if (p.marginRatePct !== null) {<br><span class="muted small">{{ p.marginRatePct }} %</span>}} @else {—}</td></ng-container>
             <ng-container matColumnDef="vat"><th mat-header-cell *matHeaderCellDef>TVA</th><td mat-cell *matCellDef="let p" data-label="TVA">{{ p.vatRatePct === null ? p.vatRateCode : p.vatRatePct + ' %' }}</td></ng-container>
             <ng-container matColumnDef="stock"><th mat-header-cell *matHeaderCellDef class="r">Stock disponible</th><td mat-cell *matCellDef="let p" class="r" data-label="Stock">@if (p.kind === 'service') {—} @else {<strong [class.neg]="(p.stockQty ?? 0) <= 0" [class.low]="p.stockQty > 0 && p.stockQty < p.minStock">{{ p.stockQty ?? '—' }}</strong>}</td></ng-container>
             <ng-container matColumnDef="status"><th mat-header-cell *matHeaderCellDef mat-sort-header="status">Statut</th><td mat-cell *matCellDef="let p" data-label="Statut"><span class="chip {{ chip[p.status] }}">{{ p.statusLabel }}</span></td></ng-container>
@@ -105,9 +115,9 @@ const load = (): Col[] => { try { const v = JSON.parse(localStorage.getItem(STOR
         <mat-paginator [length]="total()" [pageSize]="pageSize()" [pageIndex]="page()" [pageSizeOptions]="[10, 20, 50]" (page)="onPage($event)" />
       </div>
     </div>`,
-  styles: `td.r,td[data-label=TVA],td[data-label=Statut]{white-space:nowrap}.row{cursor:pointer}.code{font-weight:600;color:var(--brand);text-decoration:none;white-space:nowrap}.lnk{color:inherit;text-decoration:none}table.compact th,table.compact td{padding:0 8px!important}table.compact th.mat-mdc-header-cell{font-size:11px}
-    .sr{position:absolute;width:1px;height:1px;overflow:hidden}.ico{font-size:16px;vertical-align:middle;margin-left:4px}.small{font-size:12px}.act{width:56px}.neg{color:var(--danger)}.low{color:var(--accent-ink,#8a6400)}
-    .sup{display:block;width:260px}.search{width:min(340px,100%)}.cols{display:flex;flex-direction:column;padding:8px 14px;min-width:200px}.chip+.chip{margin-left:6px}td[data-label="Désignation"]{min-width:180px}
+  styles: `.num{font-variant-numeric:tabular-nums;white-space:nowrap}th.price,td.price{min-width:92px}th.price{width:112px}:host ::ng-deep th.price .mat-sort-header-container{justify-content:flex-end}:host ::ng-deep th.price .mat-sort-header-content{white-space:normal;text-align:right;min-width:0}.num .ico{margin:0 4px 0 0}td.r,td[data-label=TVA],td[data-label=Statut]{white-space:nowrap}.row{cursor:pointer}.code{font-weight:600;color:var(--brand);text-decoration:none;white-space:nowrap}.lnk{color:inherit;text-decoration:none}table.compact th,table.compact td{padding:0 6px!important}table.compact th.mat-mdc-header-cell{font-size:11px;white-space:normal;line-height:1.35}
+    .sr{position:absolute;width:1px;height:1px;overflow:hidden}.ico{font-size:16px;vertical-align:middle}.small{font-size:12px}.act{width:56px}.neg{color:var(--danger)}.low{color:var(--accent-ink,#8a6400)}
+    .sup{display:block;width:260px}.search{width:min(340px,100%)}.cols{display:flex;flex-direction:column;padding:8px 14px;min-width:200px}.chip+.chip{margin-left:6px}td[data-label="Désignation"]{min-width:150px}
     @media (max-width:900px){.sup,.search{width:100%}}`,
 })
 export class ProductList {
@@ -115,6 +125,8 @@ export class ProductList {
   auth = inject(AuthService); private ref = inject(ReferenceDataService);
   foreignText = (p: ProductDto) => { const d = this.ref.decimalsOf(p.purchaseCurrency ?? ''); return `${((p.purchasePriceForeignMinor ?? 0) / 10 ** d).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d })} ${p.purchaseCurrency}`; };
   labels = LABELS; optional = OPTIONAL; chip = STATUS_CHIP;
+  /** Symbole de la devise de base, porté par les titres des colonnes de vente. */
+  unit = () => { this.ref.data(); return this.ref.symbol(); };
   visible = signal<Col[]>(load());
   access = { purchase: ['costCalculation:view', 'purchases:view', 'imports:view'].some((p) => this.auth.has(p)), cost: this.auth.has('costCalculation:view'), stock: this.auth.has('inventory:view') };
   allowed = (c: Col) => (c === 'purchase' ? this.access.purchase : c === 'margin' ? this.access.cost : c === 'stock' ? this.access.stock : true);
@@ -139,7 +151,7 @@ export class ProductList {
     this.supplier.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((v) => { this.supplierId.set(v?.id ?? ''); this.reload(); });
     this.load();
   }
-  toggleCol(c: Col, on: boolean) { const v = on ? [...this.visible(), c] : this.visible().filter((x) => x !== c); this.visible.set(v); try { localStorage.setItem(STORE, JSON.stringify(v)); } catch { /* ignoré */ } }
+  toggleCol(c: Col, on: boolean) { const v = on ? [...this.visible(), c] : this.visible().filter((x) => x !== c); this.visible.set(v); try { localStorage.setItem(STORE, JSON.stringify({ v: 2, cols: v })); } catch { /* ignoré */ } }
   resetCols() { this.visible.set(DEFAULT_VISIBLE); try { localStorage.removeItem(STORE); } catch { /* ignoré */ } }
   reload() { this.page.set(0); this.load(); }
   setCategory(id: string) { this.categoryId.set(id); this.subCategoryId.set(''); this.reload(); }
@@ -176,5 +188,5 @@ export class ProductList {
     ];
   }
 }
-const ORDER: Col[] = ['photo', 'reference', 'name', 'category', 'unit', 'purchase', 'sale', 'margin', 'vat', 'stock', 'status', 'actions'];
+const ORDER: Col[] = ['photo', 'reference', 'name', 'category', 'unit', 'purchase', 'sale', 'saleTtc', 'margin', 'vat', 'stock', 'status', 'actions'];
 const order = (c: Col) => ORDER.indexOf(c);

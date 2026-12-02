@@ -34,6 +34,11 @@ export class ReferenceDataService {
     const d = this.decimalsOf(code);
     return `${this.fromMinor(minor, d).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d })} ${code}`;
   }
+  /** Montant en devise de base SANS symbole (la devise figure alors dans le titre de la colonne). */
+  formatValue(minor: number | null | undefined): string {
+    if (minor == null) return '—';
+    return this.fromMinor(minor).toLocaleString('fr-FR', { minimumFractionDigits: this.decimals(), maximumFractionDigits: this.decimals() });
+  }
   format(minor: number | null | undefined): string {
     if (minor == null) return '—';
     return `${this.fromMinor(minor).toLocaleString('fr-FR', { minimumFractionDigits: this.decimals(), maximumFractionDigits: this.decimals() })} ${this.symbol()}`.trim();
