@@ -23,6 +23,19 @@ export class DownloadService {
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     }));
   }
+  private printFrame: HTMLIFrameElement | null = null;
+  /** Lance l'impression d'un PDF (même fichier que le téléchargement) ; à défaut, il est ouvert dans un nouvel onglet. */
+  print(path: string): Observable<void> {
+    return this.fetch(path, {}).pipe(map(({ blob }) => {
+      const url = URL.createObjectURL(blob); const frame = document.createElement('iframe');
+      this.printFrame?.remove(); this.printFrame = frame; // le cadre précédent reste en place tant que sa boîte d'impression peut être ouverte
+      frame.className = 'print-frame'; frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
+      frame.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0';
+      frame.onload = () => { try { frame.contentWindow!.focus(); frame.contentWindow!.print(); } catch { window.open(url, '_blank'); } };
+      frame.src = url; document.body.appendChild(frame);
+      setTimeout(() => URL.revokeObjectURL(url), 300_000);
+    }));
+  }
   /** URL d'objet (blob) d'un fichier protégé, pour l'afficher dans la page (miniatures, aperçus). */
   blobUrl(path: string, params: Record<string, string | number | boolean | undefined> = {}): Observable<string> {
     return this.fetch(path, params).pipe(map(({ blob }) => URL.createObjectURL(blob)));

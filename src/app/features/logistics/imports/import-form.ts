@@ -18,7 +18,7 @@ import { LineGroup, LinesEditor, PartyPicker, lineGroup } from '../lines-editor'
   selector: 'app-import-form',
   imports: [ReactiveFormsModule, RouterLink, MatFormFieldModule, MatInputModule, MatSelectModule, MatButtonModule, PageHeader, Skeleton, LinesEditor, PartyPicker],
   template: `
-    <div class="page"><app-page-header [title]="id() ? 'Modifier le dossier d’importation' : 'Nouveau dossier d’importation'" subtitle="Commande internationale : prix en devise étrangère, converti au taux du jour (ou taux saisi). Les frais annexes s’ajoutent ensuite sur la fiche du dossier." />
+    <div class="page"><app-page-header [title]="id() ? 'Modifier le dossier d’importation' : 'Nouveau dossier d’importation'" subtitle="Articles attendus, en devise étrangère (taux indicatif pour l’estimation). Les marchandises entrent en stock par les bons de réception ; les frais s’ajoutent sur la fiche du dossier." />
       @if (loading()) {<div class="card"><app-skeleton /></div>} @else {
       <form [formGroup]="form" (ngSubmit)="save()">
         @if (error()) {<div class="card" style="color:var(--danger);margin-bottom:16px" role="alert">{{ error() }}</div>}

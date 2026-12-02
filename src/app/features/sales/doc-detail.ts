@@ -1,4 +1,5 @@
 import { DatePipe } from '@angular/common';
+import { PdfButtons } from '../../shared/components/pdf-buttons';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -30,12 +31,13 @@ import { QtyPipe } from '../../shared/pipes/quantity.pipe';
 
 @Component({
   selector: 'app-doc-detail',
-  imports: [ProformaTracking, RelatedDocuments, QtyPipe, AddressBody, DatePipe, RouterLink, MatButtonModule, Icon, PageHeader, Skeleton, MoneyPipe],
+  imports: [PdfButtons, ProformaTracking, RelatedDocuments, QtyPipe, AddressBody, DatePipe, RouterLink, MatButtonModule, Icon, PageHeader, Skeleton, MoneyPipe],
   template: `
     <div class="page">
       @if (!d()) {<div class="card"><app-skeleton /></div>} @else {
       <app-page-header [title]="title()" [subtitle]="d()!.customer.name + (d()!.customer.taxId ? ' — ' + d()!.customer.taxId : '')">
-        <button mat-stroked-button (click)="pdf()"><app-icon name="picture_as_pdf" />PDF / Imprimer</button>
+        @if (kind() === 'invoices') {<app-pdf-buttons [path]="'/invoices/' + id() + '/pdf'" [name]="(d()!.number ?? 'brouillon') + '.pdf'" />}
+        @else {<button mat-stroked-button (click)="pdf()"><app-icon name="picture_as_pdf" />PDF / Imprimer</button>}
         @if (canMail()) {<button mat-stroked-button (click)="send()"><app-icon name="mail" />Envoyer</button>}
         @for (a of actions(); track a.label) {<button mat-stroked-button [color]="a.color" (click)="a.run()"><app-icon [name]="a.icon" />{{ a.label }}</button>}
         @if (d()!.editable && can('update')) {<a mat-stroked-button routerLink="edit"><app-icon name="edit" />Modifier</a>}
@@ -118,8 +120,9 @@ import { QtyPipe } from '../../shared/pipes/quantity.pipe';
           <div class="card" style="flex:1;min-width:300px"><h3>Échéancier</h3>
             @for (s of d()!.schedule; track s.id) {<div class="inst"><span>{{ s.dueDate | date: 'dd/MM/yyyy' : 'UTC' }}</span><span>{{ s.amountMinor | money }}</span><span class="muted">payé {{ s.paidMinor | money }}@if (s.creditedMinor) { · avoir {{ s.creditedMinor | money }}} · reste {{ s.openMinor | money }}</span></div>}</div>
           <div class="card" style="flex:1;min-width:300px"><h3>Encaissements</h3>
-            @for (p of payments(); track p.id) {<div class="inst" [class.cancelled]="p.status === 'cancelled'"><span>{{ p.paidAt | date: 'dd/MM/yyyy' : 'UTC' }} — {{ method(p.method) }}{{ p.reference ? ' (' + p.reference + ')' : '' }}</span><span>{{ p.amountMinor | money }}</span>
-              @if (p.status === 'active' && can('update')) {<button mat-button (click)="cancelPayment(p)">Annuler</button>} @else if (p.status === 'cancelled') {<span class="muted">annulé : {{ p.cancelReason }}</span>}</div>} @empty {<p class="muted">Aucun encaissement.</p>}</div>
+            @for (p of payments(); track p.id) {<div class="inst" [class.cancelled]="p.status !== 'active'"><span><a [routerLink]="['/payments/customers', p.id]">{{ p.paidAt | date: 'dd/MM/yyyy' : 'UTC' }}</a> — {{ method(p.method) }}{{ p.reference ? ' (' + p.reference + ')' : '' }}@if (p.cheque) { <span class="muted">· chèque {{ p.cheque.statusLabel.toLowerCase() }}</span>}</span>
+              <span>{{ (p.status === 'active' ? p.invoiceAmountMinor ?? p.amountMinor : p.amountMinor) | money }}@if (p.status === 'active' && p.invoiceAmountMinor !== undefined && p.invoiceAmountMinor !== p.amountMinor) {<br><small class="muted">sur {{ p.amountMinor | money }} reçus</small>}</span>
+              @if (p.status === 'active' && can('validate')) {<button mat-button (click)="cancelPayment(p)">Annuler</button>} @else if (p.status !== 'active') {<span class="muted">{{ p.status === 'rejected' ? 'rejeté' : 'annulé' }} : {{ p.cancelReason }}</span>}</div>} @empty {<p class="muted">Aucun encaissement.</p>}</div>
         </div>}
         <app-related-documents [type]="chainType()" [id]="d()!.id" [refresh]="reloads()" />
       }

@@ -7,14 +7,15 @@ export interface SupplierTx {
 }
 export interface SupplierFinance {
   purchasesHtMinor: number; billedMinor: number; invoiceCount: number; paidMinor: number; paymentsCount: number; balanceMinor: number; computedBalanceMinor: number; consistent: boolean;
-  unpaidMinor: number; unpaidCount: number; overdueMinor: number; overdueInvoices: number; upcomingMinor: number; excessMinor: number; thresholdMinor: number | null; ordersBlocked: boolean;
+  unpaidMinor: number; unpaidCount: number; overdueMinor: number; overdueInvoices: number; upcomingMinor: number; excessMinor: number; advancesAvailableMinor: number; thresholdMinor: number | null; ordersBlocked: boolean;
   lastPurchaseDate: string | null; lastPurchaseNumber: string | null;
 }
 export interface SupplierPaymentRow {
-  id: string; number: string; reference: string | null; paidAt: string; amountMinor: number; method: string; status: 'active' | 'cancelled'; account: string | null;
+  id: string; number: string; reference: string | null; paidAt: string; amountMinor: number; method: string; status: 'active' | 'cancelled' | 'rejected'; account: string | null;
+  currency: string | null; exchangeRate: number | null; foreignAmountMinor: number; availableAdvanceMinor: number; isAdvance: boolean; applications: { number: string | null; amountMinor: number }[]; cheque: { number: string; status: string; statusLabel: string; dueDate: string | null } | null;
   invoices: { id: string; number: string | null; amountMinor: number }[];
 }
-export interface OpenPurchaseInvoice {
+export interface OpenPurchaseInvoice { currency?: string | null;
   id: string; number: string | null; supplierInvoiceNumber: string; invoiceDate: string; dueDate: string; totalMinor: number; paidMinor: number; remainingMinor: number; paymentStatus: string; overdue: boolean;
 }
 export interface SupplierSummary { supplier: SupplierDto; finance: SupplierFinance | null; recent: { documents: SupplierTx[]; payments: SupplierPaymentRow[] }; allowedKinds: SupplierTxKind[] }

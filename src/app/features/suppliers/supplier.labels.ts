@@ -14,12 +14,12 @@ export const TX_LABEL: Record<SupplierTxKind, string> = { purchase_order: 'Comma
 export const TX_ICON: Record<SupplierTxKind, string> = { purchase_order: 'shopping_cart', goods_receipt: 'move_to_inbox', purchase_invoice: 'receipt_long', import_file: 'flight_land' };
 export const TX_STATUS: Record<string, string> = {
   draft: 'Brouillon', confirmed: 'Confirmée', partially_received: 'Réception partielle', received: 'Reçue', cancelled: 'Annulé', validated: 'Validé', unpaid: 'Impayée', partial: 'Partiellement payée', paid: 'Payée',
-  ordered: 'Commandé', shipped: 'Expédié', customs: 'En douane', arrived: 'Arrivé', closed: 'Clôturé', integrated: 'Intégré',
+  ordered: 'Commandé', shipped: 'Expédié', customs: 'En douane', arrived: 'Arrivé', closed: 'Clôturé', integrated: 'Intégré', finalized: 'Coût finalisé',
 };
 /** Libellé et couleur d'une ligne d'historique (une facture validée affiche son état de paiement). */
 export function supplierTxStatus(r: Pick<SupplierTx, 'kind' | 'status' | 'paymentStatus'>): { label: string; chip: string } {
   if (r.kind === 'purchase_invoice' && r.status === 'validated' && r.paymentStatus) return { label: TX_STATUS[r.paymentStatus] ?? r.paymentStatus, chip: r.paymentStatus === 'paid' ? 'ok' : r.paymentStatus === 'partial' ? 'warn' : 'danger' };
-  const chip = ['validated', 'received', 'integrated', 'closed'].includes(r.status) ? 'ok' : r.status === 'cancelled' ? 'danger' : ['confirmed', 'partially_received', 'ordered', 'shipped', 'customs', 'arrived'].includes(r.status) ? 'warn' : 'off';
+  const chip = ['validated', 'received', 'integrated', 'closed', 'finalized'].includes(r.status) ? 'ok' : r.status === 'cancelled' ? 'danger' : ['confirmed', 'partially_received', 'ordered', 'shipped', 'customs', 'arrived'].includes(r.status) ? 'warn' : 'off';
   return { label: TX_STATUS[r.status] ?? r.status, chip };
 }
 export const SUPPLIER_DOC_TYPES = [
@@ -34,5 +34,5 @@ export const SUPPLIER_ACTIVITY_KINDS = [
 export const SUPPLIER_ACTIVITY_ICON: Record<string, string> = {
   call: 'call', email: 'mail', meeting: 'videocam', note: 'description', task: 'check_circle', reminder: 'schedule', follow_up: 'schedule', supplier_created: 'person_add', supplier_updated: 'edit', category_changed: 'category',
   status_changed: 'sync_alt', document_added: 'attach_file', document_removed: 'delete', order_created: 'shopping_cart', order_confirmed: 'check_circle', receipt_validated: 'move_to_inbox',
-  purchase_invoice_validated: 'receipt_long', payment_recorded: 'payments', import_created: 'flight_land',
+  purchase_invoice_validated: 'receipt_long', payment_recorded: 'payments', advance_recorded: 'payments', cheque_cashed: 'verified', payment_reversed: 'block', import_created: 'flight_land',
 };

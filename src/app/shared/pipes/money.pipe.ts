@@ -7,3 +7,16 @@ export class MoneyPipe implements PipeTransform {
   private ref = inject(ReferenceDataService);
   transform(minor: number | null | undefined): string { this.ref.data(); return this.ref.format(minor); }
 }
+
+/** {{ montantMinor | amount: 'EUR' }} — montant dans SA devise (devise de base si absente). */
+@Pipe({ name: 'amount', pure: false })
+export class AmountPipe implements PipeTransform {
+  private ref = inject(ReferenceDataService);
+  transform(minor: number | null | undefined, currency?: string | null): string { this.ref.data(); return this.ref.formatIn(minor, currency); }
+}
+
+/** Taux de change à la française, jusqu'à 6 décimales. */
+@Pipe({ name: 'rate' })
+export class RatePipe implements PipeTransform {
+  transform(rate: number | null | undefined): string { return rate == null ? '—' : rate.toLocaleString('fr-FR', { maximumFractionDigits: 6 }); }
+}

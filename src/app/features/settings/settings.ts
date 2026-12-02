@@ -20,6 +20,8 @@ import { PageHeader } from '../../shared/components/page-header';
 import { Skeleton } from '../../shared/components/skeleton';
 import { Company, Settings } from '../../shared/models/api.models';
 
+interface DocumentBank { id: string; name: string; bankName: string | null; rib: string | null; iban: string | null; bic: string | null }
+
 const DOC_TYPES: Record<string, string> = {
   quotation: 'Devis', proforma: 'Facture proforma', invoice: 'Facture de vente', creditNote: 'Facture d’avoir',
   deliveryNote: 'Bon de livraison', purchaseOrder: 'Commande d’achat', goodsReceipt: 'Réception', purchaseInvoice: 'Facture d’achat',
@@ -40,7 +42,16 @@ const DOC_TYPES: Record<string, string> = {
             <mat-form-field appearance="outline"><mat-label>Matricule fiscal</mat-label><input matInput formControlName="taxId" /></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Adresse</mat-label><input matInput formControlName="address" /></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Téléphone</mat-label><input matInput formControlName="phone" /></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>Second téléphone (facultatif)</mat-label><input matInput formControlName="phone2" maxlength="30" /></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>E-mail</mat-label><input matInput type="email" formControlName="email" /></mat-form-field>
+          </div></mat-tab>
+          <mat-tab label="Devis et factures"><div class="tab">
+            <p class="muted">Pied de page des PDF : banque, RIB, IBAN et code BIC du compte choisi (champs renseignés dans la fiche du compte bancaire). Aucun solde n’est imprimé.</p>
+            <mat-form-field appearance="outline" style="max-width:520px"><mat-label>Compte bancaire imprimé sur les documents</mat-label>
+              <mat-select formControlName="documentBankAccountId"><mat-option value="">Aucun</mat-option>
+                @for (a of bankAccounts(); track a.id) {<mat-option [value]="a.id">{{ a.name }}{{ a.bankName ? ' — ' + a.bankName : '' }}</mat-option>}</mat-select></mat-form-field>
+            @if (selectedBank(); as b) {<p class="muted bank-preview">RIB : {{ b.rib || '—' }} · IBAN : {{ b.iban || '—' }} · BIC : {{ b.bic || '—' }}</p>}
+            <mat-checkbox formControlName="printLogo">Imprimer le logo Machimex sur les devis et factures (sinon, la raison sociale)</mat-checkbox>
           </div></mat-tab>
           <mat-tab label="Devises"><div class="tab">
             <mat-form-field appearance="outline"><mat-label>Devise de base</mat-label>
@@ -92,10 +103,13 @@ export class SettingsPage {
   canEdit = inject(AuthService).has('settings:update');
   docTypes = Object.entries(DOC_TYPES).map(([key, label]) => ({ key, label }));
   loading = signal(true); saving = signal(false); error = signal('');
+  bankAccounts = signal<DocumentBank[]>([]);
+  selectedBank() { return this.bankAccounts().find((a) => a.id === this.form.controls.documentBankAccountId.value); }
   private decimalsOf = (code: string) => this.currencies.controls.find((c) => c.controls.code.value === code)?.controls.decimals.value ?? 3;
 
   form = this.fb.nonNullable.group({
-    company: this.fb.nonNullable.group({ name: ['', Validators.required], taxId: [''], address: [''], phone: [''], email: ['', Validators.email] }),
+    company: this.fb.nonNullable.group({ name: ['', Validators.required], taxId: [''], address: [''], phone: [''], phone2: [''], email: ['', Validators.email] }),
+    documentBankAccountId: [''], printLogo: [false],
     baseCurrency: ['', Validators.required],
     currencies: this.fb.array([this.currencyGroup()]),
     numbering: this.fb.array<ReturnType<SettingsPage['numberingGroup']>>([]),
@@ -114,9 +128,13 @@ export class SettingsPage {
   addNumbering() { this.numbering.push(this.numberingGroup()); }
 
   constructor() {
-    forkJoin({ c: this.http.get<Company>(`${environment.apiUrl}/companies/current`), s: this.http.get<Settings>(`${environment.apiUrl}/settings`) }).subscribe({
-      next: ({ c, s }) => {
-        this.form.controls.company.patchValue({ name: c.name, taxId: c.taxId ?? '', address: c.address ?? '', phone: c.phone ?? '', email: c.email ?? '' });
+    forkJoin({ c: this.http.get<Company>(`${environment.apiUrl}/companies/current`), s: this.http.get<Settings>(`${environment.apiUrl}/settings`), b: this.http.get<DocumentBank[]>(`${environment.apiUrl}/settings/document-bank-accounts`) }).subscribe({
+      next: ({ c, s, b }) => {
+        this.bankAccounts.set(b);
+        // Un compte désactivé depuis n'est plus imprimé : le choix revient à « Aucun »
+        this.form.controls.documentBankAccountId.setValue(b.some((a) => a.id === s.documentBankAccountId) ? s.documentBankAccountId! : '');
+        this.form.controls.printLogo.setValue(c.printLogo ?? /machimex/i.test(c.name));
+        this.form.controls.company.patchValue({ name: c.name, taxId: c.taxId ?? '', address: c.address ?? '', phone: c.phone ?? '', phone2: c.phone2 ?? '', email: c.email ?? '' });
         this.currencies.clear(); s.currencies.forEach((x) => this.currencies.push(this.currencyGroup(x)));
         this.form.controls.baseCurrency.setValue(s.baseCurrency);
         s.numbering.forEach((n) => this.numbering.push(this.numberingGroup(n)));
@@ -135,11 +153,12 @@ export class SettingsPage {
     this.saving.set(true); this.error.set('');
     const dec = this.decimalsOf(v.baseCurrency);
     const clean = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== '' && x !== null)) as Partial<T>;
-    const company = clean(v.company);
+    const company = { ...clean(v.company), phone2: v.company.phone2, printLogo: v.printLogo }; // second téléphone vide = effacé
     const settings = {
       baseCurrency: v.baseCurrency,
       currencies: v.currencies.map((c) => clean(c)),
       numbering: v.numbering,
+      documentBankAccountId: v.documentBankAccountId || null,
       supplierBlockThresholdMinor: v.supplierThreshold === null || (v.supplierThreshold as unknown) === '' ? null : Math.round(Number(v.supplierThreshold) * 10 ** dec),
     };
     forkJoin([this.http.put(`${environment.apiUrl}/companies/current`, company), this.http.put(`${environment.apiUrl}/settings`, settings)]).subscribe({

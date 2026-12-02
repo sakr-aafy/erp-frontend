@@ -52,7 +52,7 @@ export class ExpenseForm {
   form = new FormBuilder().nonNullable.group({ categoryId: ['', Validators.required], amount: [0, [Validators.required, Validators.min(1 / 10 ** this.ref.decimals())]], date: [this.today, Validators.required], beneficiary: ['', [Validators.required, Validators.minLength(2)]], method: ['cash'], account: [''], reference: [''], description: [''] });
   ngOnInit() {
     this.api.get('/expense-categories').subscribe((c) => this.cats.set(c.filter((x: { isActive: boolean }) => x.isActive))); this.api.get('/treasury/accounts', { active: true }).subscribe({ next: (a) => this.accounts.set(a), error: () => undefined });
-    if (this.id()) this.api.get(`/expenses/${this.id()}`).subscribe((e) => this.form.patchValue({ categoryId: e.categoryId, amount: this.ref.fromMinor(e.amountMinor), date: e.date.slice(0, 10), beneficiary: e.beneficiary, method: e.method, account: e.treasuryAccountId ?? '', reference: e.reference ?? '', description: e.description ?? '' }));
+    if (this.id()) this.api.get(`/expenses/${this.id()}`).subscribe((e) => this.form.patchValue({ categoryId: e.categoryId, amount: this.ref.fromMinor(e.amountMinor), date: e.date.slice(0, 10), beneficiary: e.beneficiary ?? '', method: e.method, account: e.treasuryAccountId ?? '', reference: e.reference ?? '', description: e.description ?? '' }));
   }
   save() {
     if (this.form.invalid) { this.form.markAllAsTouched(); return; } const v = this.form.getRawValue(); this.loading.set(true);
@@ -66,7 +66,7 @@ export class ExpenseForm {
   selector: 'app-expense-detail',
   imports: [DatePipe, RouterLink, MatButtonModule, Icon, PageHeader, Skeleton, MoneyPipe],
   template: `<div class="page">@if (!d()) {<div class="card"><app-skeleton /></div>} @else {
-    <app-page-header [title]="'Dépense ' + d().number" [subtitle]="d().beneficiary">
+    <app-page-header [title]="'Dépense ' + d().number" [subtitle]="d().beneficiary ?? (d().direct ? 'Dépense directe' : '')">
       <a mat-stroked-button routerLink="/expenses"><app-icon name="arrow_back" />Liste</a>
       @if (d().editable && auth.has('expenses:update')) {<a mat-stroked-button routerLink="edit"><app-icon name="edit" />Modifier</a>}
       @if (d().status === 'draft' && auth.has('expenses:delete')) {<button mat-stroked-button color="warn" (click)="remove()"><app-icon name="delete" />Supprimer</button>}
@@ -77,14 +77,14 @@ export class ExpenseForm {
     @if (d().status === 'rejected') {<div class="card warn" style="margin-bottom:12px"><strong>Rejetée :</strong> {{ d().rejectReason }}</div>}
     @if (d().status === 'cancelled') {<div class="card warn" style="margin-bottom:12px"><strong>Annulée :</strong> {{ d().cancelReason }} — un mouvement de trésorerie inverse a été créé.</div>}
     @if (d().status === 'validated') {<div class="card" style="margin-bottom:12px"><app-icon style="vertical-align:middle" name="lock" /> Validée le {{ d().validatedAt | date: 'dd/MM/yyyy HH:mm' }} : non modifiable. Mouvement de trésorerie et écriture comptable générés (<a routerLink="/accounting">Comptabilité</a>).</div>}
-    <div class="card grid"><div class="kv"><div class="k">Catégorie</div>{{ d().categoryName }}</div><div class="kv"><div class="k">Montant</div><strong>{{ d().amountMinor | money }}</strong></div><div class="kv"><div class="k">Date</div>{{ d().date | date: 'dd/MM/yyyy' : 'UTC' }}</div>
+    <div class="card grid">@if (d().direct) {<div class="kv"><div class="k">Saisie</div><span class="chip info">Dépense directe</span></div>}<div class="kv"><div class="k">Catégorie</div>{{ d().categoryName }}</div><div class="kv"><div class="k">Montant</div><strong>{{ d().amountMinor | money }}</strong></div><div class="kv"><div class="k">Date</div>{{ d().date | date: 'dd/MM/yyyy' : 'UTC' }}</div>
       <div class="kv"><div class="k">Mode de paiement</div>{{ method(d().method) }}</div><div class="kv"><div class="k">Compte de trésorerie</div>{{ accountName() }}</div><div class="kv"><div class="k">Référence</div>{{ d().reference || '—' }}</div>
       <div class="kv" style="grid-column:1/-1"><div class="k">Description</div>{{ d().description || '—' }}</div></div>
     <div class="card" style="margin-top:12px"><h3>Justificatifs</h3>
       @if (!d().attachments.length) {<p class="muted">Aucun justificatif.</p>}
       @for (a of d().attachments; track a.id) {<div style="display:flex;align-items:center;gap:8px;padding:4px 0"><app-icon name="attach_file" /><a href="javascript:void(0)" (click)="download(a)">{{ a.name }}</a><span class="muted">{{ (a.size / 1024).toFixed(0) }} Ko</span>
         @if (['draft', 'rejected', 'submitted'].includes(d().status) && auth.has('expenses:update')) {<button mat-icon-button (click)="removeAtt(a)" aria-label="Retirer"><app-icon name="close" /></button>}</div>}
-      @if (['draft', 'rejected', 'submitted'].includes(d().status) && auth.has('expenses:update')) {<input #f type="file" accept=".pdf,.png,.jpg,.jpeg" hidden (change)="upload($any($event.target).files[0]); f.value = ''" /><button mat-stroked-button (click)="f.click()"><app-icon name="upload" />Ajouter un justificatif</button><span class="muted" style="margin-left:8px">PDF, PNG ou JPG — 5 Mo max</span>}</div>}</div>`,
+      @if ((['draft', 'rejected', 'submitted'].includes(d().status) || (d().direct && d().status === 'validated')) && auth.has('expenses:update')) {<input #f type="file" accept=".pdf,.png,.jpg,.jpeg" hidden (change)="upload($any($event.target).files[0]); f.value = ''" /><button mat-stroked-button (click)="f.click()"><app-icon name="upload" />Ajouter un justificatif</button><span class="muted" style="margin-left:8px">PDF, PNG ou JPG — 5 Mo max</span>}</div>}</div>`,
   styles: css,
 })
 export class ExpenseDetail {

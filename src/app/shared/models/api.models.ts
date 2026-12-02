@@ -12,7 +12,7 @@ export interface UserDto {
   mustChangePassword: boolean; lastLoginAt?: string; createdAt: string;
 }
 export interface RoleDto { _id: string; name: string; description?: string; permissions: string[]; isSystem: boolean; userCount?: number }
-export interface Company { _id: string; name: string; taxId?: string; address?: string; phone?: string; email?: string; isActive: boolean }
+export interface Company { _id: string; name: string; taxId?: string; address?: string; phone?: string; phone2?: string; email?: string; printLogo?: boolean; isActive: boolean }
 export interface AuditLogDto {
   _id: string; action: string; resource: string; resourceId?: string; userName?: string; success: boolean; ip?: string; meta?: unknown; at: string;
 }
@@ -21,7 +21,7 @@ export interface VatRate { ruleId?: string; code: string; label?: string | null;
 export interface NumberingFormat { docType: string; prefix: string; padding: number; includeYear: boolean; resetYearly: boolean }
 export interface Settings {
   baseCurrency: string; currencies: Currency[];
-  numbering: NumberingFormat[]; supplierBlockThresholdMinor?: number;
+  numbering: NumberingFormat[]; supplierBlockThresholdMinor?: number; documentBankAccountId?: string;
 }
 
 /** Numéro prêt à afficher (calculé par le serveur) ; `valid: false` : non reconnu, à vérifier. */

@@ -22,7 +22,7 @@ import { PageHeader } from '../../shared/components/page-header';
 import { RowAction, RowActions } from '../../shared/components/row-actions';
 import { prompt } from '../../shared/components/prompt-dialog';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
-import { AccountDialog, PaySupplierDialog, TransferDialog } from './finance-dialogs';
+import { AccountDialog, TransferDialog } from './finance-dialogs';
 
 const css = `.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px}.kpi{padding:14px 16px}.kpi .v{font-size:22px;font-weight:600;margin-top:4px}.kpi .l{color:var(--erp-muted,var(--muted));font-size:13px}
   .r{text-align:right}.neg{color:var(--danger)}.filters{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.filters mat-form-field{width:190px}h3{margin:16px 0 8px;font-size:16px}`;
@@ -34,7 +34,7 @@ const css = `.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200
   template: `<div class="page"><app-page-header title="Trésorerie" subtitle="Comptes bancaires et caisses : soldes, mouvements immuables (toute correction passe par un mouvement inverse)">
       <a mat-stroked-button routerLink="movements"><app-icon name="swap_vert" />Mouvements</a>
       @if (auth.has('treasury:validate')) {<a mat-stroked-button routerLink="reconciliation"><app-icon name="fact_check" />Rapprochement</a>}
-      <a mat-stroked-button routerLink="supplier-payments"><app-icon name="payments" />Règlements fournisseurs</a>
+      <a mat-stroked-button routerLink="/payments/suppliers"><app-icon name="payments" />Règlements fournisseurs</a>
       @if (auth.has('treasury:create')) {<button mat-stroked-button (click)="transfer()" [disabled]="accounts().length < 2"><app-icon name="sync_alt" />Virement interne</button>
         <button mat-flat-button color="primary" (click)="openAccount()"><app-icon name="add" />Nouveau compte</button>}</app-page-header>
     <div class="kpis"><div class="card kpi"><div class="l">Banques</div><div class="v">{{ pos()?.bankMinor | money }}</div></div><div class="card kpi"><div class="l">Caisses</div><div class="v">{{ pos()?.cashMinor | money }}</div></div><div class="card kpi"><div class="l">Trésorerie totale</div><div class="v">{{ pos()?.totalMinor | money }}</div></div></div>
@@ -100,7 +100,7 @@ export class TreasuryHome {
 export class TreasuryMovements {
   private api = inject(Api); private route = inject(ActivatedRoute); private toast = inject(ToastService);
   cols = ['d', 'a', 'l', 'i', 'o', 's', 'r']; items = signal<any[]>([]); accounts = signal<any[]>([]); total = signal(0); page = signal(0);  
-  kinds = [{ v: 'customer_receipt', l: 'Encaissement client' }, { v: 'supplier_payment', l: 'Règlement fournisseur' }, { v: 'expense', l: 'Dépense' }, { v: 'transfer', l: 'Virement' }, { v: 'reversal', l: 'Annulation' }];
+  kinds = [{ v: 'customer_receipt', l: 'Encaissement client' }, { v: 'supplier_payment', l: 'Règlement fournisseur' }, { v: 'expense', l: 'Dépense' }, { v: 'transfer', l: 'Virement' }, { v: 'adjustment', l: 'Ajustement' }, { v: 'reversal', l: 'Annulation' }];
   f = { accountId: '', direction: '', kind: '', reconciled: '', from: '', to: '' };
   ngOnInit() { this.f.accountId = this.route.snapshot.queryParamMap.get('accountId') ?? ''; this.api.get('/treasury/accounts').subscribe((a) => this.accounts.set(a)); this.load(); }
   reload() { this.page.set(0); this.load(); }
@@ -158,31 +158,4 @@ export class Reconciliation {
     this.api.post('/treasury/reconciliations', { accountId: this.accountId(), statementDate: this.date, statementBalanceMinor: this.ref.toMinor(Number(this.statement())), movementIds: [...this.sel()] }).subscribe({
       next: (r) => { this.toast.success(`Rapprochement ${r.number} validé`); this.busy.set(false); this.pick(this.accountId()); }, error: (e) => { this.error.set(errorMessage(e)); this.busy.set(false); } });
   }
-}
-
-/** Règlements fournisseurs : historique, nouveau règlement (partiel / groupé), annulation. */
-@Component({
-  selector: 'app-supplier-payments',
-  imports: [DatePipe, RouterLink, MatTableModule, MatPaginatorModule, MatButtonModule, Icon, PageHeader, EmptyState, MoneyPipe],
-  template: `<div class="page"><app-page-header title="Règlements fournisseurs" subtitle="Règlements partiels ou groupés affectés aux factures d’achat ; chaque règlement sort de la trésorerie et solde la dette fournisseur"><a mat-stroked-button routerLink="/treasury"><app-icon name="arrow_back" />Trésorerie</a>
-      @if (auth.has('treasury:create')) {<button mat-flat-button color="primary" (click)="newPayment()"><app-icon name="add" />Nouveau règlement</button>}</app-page-header>
-    <div class="card">@if (!items().length) {<app-empty-state icon="payments" message="Aucun règlement fournisseur." />} @else {<div class="table-wrap"><table mat-table [dataSource]="items()">
-      <ng-container matColumnDef="n"><th mat-header-cell *matHeaderCellDef>N°</th><td mat-cell *matCellDef="let p">{{ p.number }}</td></ng-container>
-      <ng-container matColumnDef="d"><th mat-header-cell *matHeaderCellDef>Date</th><td mat-cell *matCellDef="let p">{{ p.paidAt | date: 'dd/MM/yyyy' : 'UTC' }}</td></ng-container>
-      <ng-container matColumnDef="s"><th mat-header-cell *matHeaderCellDef>Fournisseur</th><td mat-cell *matCellDef="let p">{{ p.supplierName }}<br><span class="muted">{{ factures(p) }}</span></td></ng-container>
-      <ng-container matColumnDef="a"><th mat-header-cell *matHeaderCellDef class="r">Montant</th><td mat-cell *matCellDef="let p" class="r">{{ p.amountMinor | money }}</td></ng-container>
-      <ng-container matColumnDef="t"><th mat-header-cell *matHeaderCellDef>Statut</th><td mat-cell *matCellDef="let p"><span class="chip" [class.ok]="p.status === 'active'" [class.off]="p.status !== 'active'">{{ p.status === 'active' ? 'Enregistré' : 'Annulé' }}</span></td></ng-container>
-      <ng-container matColumnDef="x"><th mat-header-cell *matHeaderCellDef></th><td mat-cell *matCellDef="let p">@if (p.status === 'active' && auth.has('treasury:validate')) {<button mat-stroked-button color="warn" (click)="cancel(p)">Annuler</button>}</td></ng-container>
-      <tr mat-header-row *matHeaderRowDef="cols"></tr><tr mat-row *matRowDef="let r; columns: cols"></tr></table></div>}
-      <mat-paginator [length]="total()" [pageSize]="20" [pageIndex]="page()" (page)="onPage($event)" hidePageSize /></div></div>`,
-  styles: css,
-})
-export class SupplierPayments {
-  private api = inject(Api); private dialog = inject(MatDialog); private toast = inject(ToastService); auth = inject(AuthService);
-  cols = ['n', 'd', 's', 'a', 't', 'x']; items = signal<any[]>([]); total = signal(0); page = signal(0);  
-  ngOnInit() { this.load(); } factures = (p: { allocations: { number: string }[] }) => p.allocations.map((a) => a.number).join(', ');
-  load() { this.api.get('/supplier-payments', { page: this.page() + 1, limit: 20 }).subscribe({ next: (r) => { this.items.set(r.items); this.total.set(r.total); }, error: (e) => this.toast.error(errorMessage(e)) }); }
-  onPage(e: PageEvent) { this.page.set(e.pageIndex); this.load(); }
-  newPayment() { this.dialog.open(PaySupplierDialog, { data: {} }).afterClosed().subscribe((r) => { if (r) { this.toast.success(`Règlement ${r.number} enregistré`); this.load(); } }); }
-  cancel(p: { id: string; number: string }) { prompt(this.dialog, { title: `Annuler le règlement ${p.number}`, label: 'Motif de l’annulation', confirmLabel: 'Annuler le règlement' }).subscribe((reason) => reason && this.api.post(`/supplier-payments/${p.id}/cancel`, { reason }).subscribe({ next: () => { this.toast.success('Règlement annulé'); this.load(); }, error: (e) => this.toast.error(errorMessage(e)) })); }
 }

@@ -12,7 +12,8 @@ import { ReferenceDataService } from '../../core/services/reference-data.service
 import { DecimalInput } from '../../shared/directives/decimal-input.directive';
 import { MAX_DECIMALS, quantityError, quantityValidator } from '../../shared/utils/quantity';
 
-export interface LineOpts { price?: boolean; discount?: boolean; vat?: boolean; serials?: boolean; priceDecimals?: number; priceLabel?: string; forbidFree?: boolean; /** Remise proposée sur une nouvelle ligne (remise habituelle du fournisseur). */ defaultDiscount?: number }
+export interface LineOpts { price?: boolean; discount?: boolean; vat?: boolean; serials?: boolean; priceDecimals?: number; priceLabel?: string; forbidFree?: boolean; /** Remise proposée sur une nouvelle ligne (remise habituelle du fournisseur). */ defaultDiscount?: number;
+  /** Devise étrangère des prix : seul un prix d'achat de la fiche dans cette devise est proposé. */ currency?: string; /** Bouton « Ligne libre » (service, frais). */ freeLine?: boolean; /** Précision affichée sous la désignation. */ note?: (g: LineGroup) => string | null }
 export const lineGroup = (fb: FormBuilder, l: Partial<{ productId: string; reference: string; designation: string; quantity: number; unitPrice: number; discountPct: number; vatCode: string; orderLineId: string; serials: string; precision: number }> = {}) => {
   const g = fb.nonNullable.group({ productId: [l.productId ?? ''], reference: [l.reference ?? ''], designation: [l.designation ?? '', Validators.required], quantity: [(l.quantity ?? 1) as number | null],
     /** Précision de l'unité de l'article choisi (inconnue : le serveur contrôle). */ precision: [l.precision ?? MAX_DECIMALS],
@@ -30,7 +31,7 @@ export type LineGroup = ReturnType<typeof lineGroup>;
     <div class="table-wrap"><table class="lines"><thead><tr><th>Article</th><th class="r">Qté</th>@if (opts().price) {<th class="r">{{ opts().priceLabel ?? 'Prix unitaire' }}</th>}@if (opts().discount) {<th class="r">Rem. %</th>}@if (opts().vat) {<th>TVA</th>}@if (opts().serials) {<th>N° de série</th>}<th></th></tr></thead>
       <tbody>@if (!array().length) {<tr><td colspan="7" class="muted">Aucune ligne : ajoutez un article ci-dessous.</td></tr>}
         @for (g of array().controls; track $index; let i = $index) {<tr [formGroup]="g">
-          <td><input class="w" formControlName="designation" aria-label="Désignation" [readonly]="!!g.controls.productId.value" />@if (g.controls.reference.value) {<small class="muted">{{ g.controls.reference.value }}</small>}</td>
+          <td><input class="w" formControlName="designation" aria-label="Désignation" [readonly]="!!g.controls.productId.value" />@if (g.controls.reference.value) {<small class="muted">{{ g.controls.reference.value }}</small>}@if (opts().note?.(g); as n) {<small class="from">{{ n }}</small>}</td>
           <td class="r"><input appDecimal class="q" formControlName="quantity" aria-label="Quantité" [class.bad]="g.controls.quantity.invalid" />@if (g.controls.quantity.invalid) {<small class="need" role="alert">{{ qtyError(g.controls.quantity) }}</small>}</td>
           @if (opts().price) {<td class="r"><input class="p" type="number" min="0" [step]="1 / 10 ** dec()" formControlName="unitPrice" aria-label="Prix unitaire" />
             @if (manual().has(g) && g.controls.unitPrice.value === null) {<small class="need" role="status">Prix à saisir (aucun taux réel {{ manual().get(g) }})</small>}</td>}
@@ -40,22 +41,24 @@ export type LineGroup = ReturnType<typeof lineGroup>;
           <td><button mat-icon-button type="button" (click)="array().removeAt(i)" aria-label="Retirer la ligne"><app-icon name="delete" /></button></td></tr>}</tbody></table></div>
     <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:100%;max-width:520px;margin-top:12px"><mat-label>Ajouter un article du catalogue</mat-label><app-icon matPrefix name="search" />
       <input matInput [formControl]="search" [matAutocomplete]="pa" placeholder="Référence ou désignation" />
-      <mat-autocomplete #pa="matAutocomplete" (optionSelected)="add($event.option.value)">@for (p of options(); track p.id) {<mat-option [value]="p">{{ p.reference }} — {{ p.name }}</mat-option>}</mat-autocomplete></mat-form-field>`,
+      <mat-autocomplete #pa="matAutocomplete" (optionSelected)="add($event.option.value)">@for (p of options(); track p.id) {<mat-option [value]="p">{{ p.reference }} — {{ p.name }}</mat-option>}</mat-autocomplete></mat-form-field>
+    @if (opts().freeLine) {<button mat-stroked-button type="button" class="free" (click)="addFree()"><app-icon name="add" />Ligne libre (service, frais)</button>}`,
   styles: `.lines{width:100%;border-collapse:collapse;min-width:640px}.lines th,.lines td{padding:6px 8px;border-bottom:1px solid var(--erp-border);text-align:left;vertical-align:middle}.lines th{color:var(--muted);font-weight:500;font-size:13px}.r{text-align:right!important}
-    .lines input,.lines select,.lines textarea{font:inherit;border:1px solid var(--border-strong);border-radius:6px;padding:6px 8px;background:#fff}.w{width:100%;min-width:200px}.need{display:block;margin-top:4px;font-size:11px;color:var(--accent-ink)}.q{width:80px;text-align:right}.p{width:120px;text-align:right}.d{width:70px;text-align:right}.bad{border-color:var(--danger)!important}`,
+    .lines input,.lines select,.lines textarea{font:inherit;border:1px solid var(--border-strong);border-radius:6px;padding:6px 8px;background:#fff}.w{width:100%;min-width:200px}.from{display:block;font-size:11px;color:var(--brand)}.free{margin:12px 0 0 12px}.need{display:block;margin-top:4px;font-size:11px;color:var(--accent-ink)}.q{width:80px;text-align:right}.p{width:120px;text-align:right}.d{width:70px;text-align:right}.bad{border-color:var(--danger)!important}`,
 })
 export class LinesEditor {
   array = input.required<FormArray<LineGroup>>(); opts = input<LineOpts>({});
   private api = inject(Api); ref = inject(ReferenceDataService); private fb = inject(FormBuilder);
   qtyError = quantityError;
   dec = computed(() => this.opts().priceDecimals ?? this.ref.decimals());
-  search = new FormControl('', { nonNullable: true }); options = signal<{ id: string; reference: string; name: string; purchasePriceMinor: number | null; salePriceMinor: number; vatRateCode: string; purchaseCurrency?: string | null; quantityDecimals?: number }[]>([]);
+  search = new FormControl('', { nonNullable: true }); options = signal<{ id: string; reference: string; name: string; purchasePriceMinor: number | null; salePriceMinor: number; vatRateCode: string; purchaseCurrency?: string | null; purchasePriceForeignMinor?: number | null; quantityDecimals?: number }[]>([]);
   /** Lignes sans prix proposé (article acheté en devise, sans taux réel) : devise concernée. */
   manual = signal(new Map<LineGroup, string>());
   constructor() { this.search.valueChanges.pipe(debounceTime(250), switchMap((v) => (v.length ? this.api.get('/products', { q: v, limit: 10, active: 'true' }) : of(null))), takeUntilDestroyed()).subscribe((r) => { if (r) this.options.set(r.items); }); }
-  add(p: { id: string; reference: string; name: string; purchasePriceMinor: number | null; vatRateCode: string; purchaseCurrency?: string | null; quantityDecimals?: number }) {
+  addFree() { this.array().push(lineGroup(this.fb, { discountPct: this.opts().defaultDiscount ?? 0 })); }
+  add(p: { id: string; reference: string; name: string; purchasePriceMinor: number | null; vatRateCode: string; purchaseCurrency?: string | null; purchasePriceForeignMinor?: number | null; quantityDecimals?: number }) {
     const inBase = !!this.opts().price && !this.opts().priceDecimals; // prix attendu dans la devise de base
-    const group = lineGroup(this.fb, { productId: p.id, reference: p.reference, designation: p.name, unitPrice: inBase && p.purchasePriceMinor !== null ? this.ref.fromMinor(p.purchasePriceMinor) : 0, discountPct: this.opts().defaultDiscount ?? 0, vatCode: '', ...(p.quantityDecimals !== undefined && { precision: p.quantityDecimals }) });
+    const group = lineGroup(this.fb, { productId: p.id, reference: p.reference, designation: p.name, unitPrice: inBase && p.purchasePriceMinor !== null ? this.ref.fromMinor(p.purchasePriceMinor) : this.opts().currency && p.purchaseCurrency === this.opts().currency && p.purchasePriceForeignMinor ? this.ref.fromMinor(p.purchasePriceForeignMinor, this.dec()) : 0, discountPct: this.opts().defaultDiscount ?? 0, vatCode: '', ...(p.quantityDecimals !== undefined && { precision: p.quantityDecimals }) });
     if (inBase && p.purchasePriceMinor === null && p.purchaseCurrency) {
       // Le taux estimatif de la fiche n'est jamais proposé : prix au taux RÉEL du jour, sinon à saisir
       group.controls.unitPrice.setValue(null as unknown as number);

@@ -122,12 +122,13 @@ export class SupplierList {
 
   /** Menu « ⋮ » : chaque action n'apparaît que si l'utilisateur a la permission du module concerné et si le statut le permet. */
   actionsOf(s: SupplierDto): RowAction[] {
-    const can = (p: string) => this.auth.has(p); const editable = s.status !== 'archived'; const order = this.actions.newOrder(s);
+    const can = (p: string) => this.auth.has(p); const editable = s.status !== 'archived'; const order = this.actions.newOrder(s); const foreignOrder = this.actions.foreignOrder(s);
     return [
       { label: 'Consulter la fiche', icon: 'visibility', link: ['/suppliers', s.id] },
       { label: 'Modifier', icon: 'edit', link: ['/suppliers', s.id, 'edit'], hidden: !can('suppliers:update') || !editable },
       { label: 'Imprimer la fiche', icon: 'print', run: () => this.actions.print(s) },
       { label: order?.label ?? 'Nouvelle commande', icon: order?.icon ?? 'shopping_cart', link: order?.link, query: { supplierId: s.id }, hidden: !order },
+      ...(foreignOrder ? [{ label: foreignOrder.label, icon: foreignOrder.icon, link: foreignOrder.link, query: { supplierId: s.id } }] : []),
       { label: 'Consulter les transactions', icon: 'receipt_long', link: ['/suppliers', s.id], query: { tab: 'transactions' }, hidden: !can('purchases:view') && !can('imports:view') },
       { label: 'Consulter les règlements', icon: 'payments', link: ['/suppliers', s.id], query: { tab: 'payments' }, hidden: !this.amounts },
       ...this.actions.statusActions(s).map((a) => ({ label: a.label, icon: a.icon, danger: a.danger, run: () => this.actions.changeStatus(s, a).subscribe({ next: (u) => u && this.load(), error: (e) => this.toast.error(errorMessage(e)) }) })),

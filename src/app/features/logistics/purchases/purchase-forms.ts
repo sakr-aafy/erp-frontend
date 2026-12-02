@@ -1,5 +1,9 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
-import { FormArray, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Component, DestroyRef, computed, inject, input, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { MatAutocompleteModule } from '@angular/material/autocomplete';
+import { debounceTime, of, switchMap } from 'rxjs';
+import { Icon } from '../../../shared/components/icon';
+import { FormArray, FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -13,7 +17,8 @@ import { AddressSelect } from '../../../shared/components/address-select';
 import { PageHeader } from '../../../shared/components/page-header';
 import { AddressSnapshot, SupplierDto } from '../../../shared/models/api.models';
 import { Skeleton } from '../../../shared/components/skeleton';
-import { LineGroup, LinesEditor, PartyPicker, lineGroup } from '../lines-editor';
+import { ClassificationFields, PurchaseType } from '../../purchases/classification-fields';
+import { LineGroup, LineOpts, LinesEditor, PartyPicker, lineGroup } from '../lines-editor';
 import { DecimalInput } from '../../../shared/directives/decimal-input.directive';
 import { quantityError, quantityValidator } from '../../../shared/utils/quantity';
 import { UnitsService } from '../../../core/services/units.service';
@@ -29,19 +34,22 @@ const today = () => new Date().toISOString().slice(0, 10);
 /** Commande d'achat : fournisseur local, lignes avec prix d'achat, remise, TVA. Montants calculés par le serveur à l'enregistrement. */
 @Component({
   selector: 'app-order-form',
-  imports: [ReactiveFormsModule, RouterLink, MatFormFieldModule, MatInputModule, MatSelectModule, MatButtonModule, PageHeader, Skeleton, LinesEditor, PartyPicker, AddressSelect],
+  imports: [ClassificationFields, DecimalInput, ReactiveFormsModule, RouterLink, MatFormFieldModule, MatInputModule, MatSelectModule, MatButtonModule, PageHeader, Skeleton, LinesEditor, PartyPicker, AddressSelect],
   template: `
-    <div class="page"><app-page-header [title]="id() ? 'Modifier la commande d’achat' : 'Nouvelle commande d’achat'" subtitle="Fournisseurs locaux. Les fournisseurs étrangers passent par un dossier d’importation." />
+    <div class="page"><app-page-header [title]="id() ? 'Modifier la commande d’achat' : 'Nouvelle commande d’achat'" subtitle="La commande est facultative : elle ne crée ni dette, ni entrée en stock, ni paiement." />
       @if (loading()) {<div class="card"><app-skeleton /></div>} @else {
       <form [formGroup]="form" (ngSubmit)="save()">
         @if (error()) {<div class="card err" role="alert">{{ error() }}</div>}
         <div class="card sec"><div class="form-grid">
-          <app-party-picker label="Fournisseur" endpoint="/suppliers" [extra]="{ foreign: false }" [initial]="supplierInit()" (picked)="pickSupplier($event)" />
+          <app-party-picker label="Fournisseur" endpoint="/suppliers" [initial]="supplierInit()" (picked)="pickSupplier($event)" />
+          <app-classification [supplierId]="supplierId()" [(type)]="purchaseType" [(dossier)]="dossierId" />
           <mat-form-field appearance="outline"><mat-label>Date de commande</mat-label><input matInput type="date" formControlName="orderDate" /></mat-form-field>
-          <mat-form-field appearance="outline"><mat-label>Livraison prévue</mat-label><input matInput type="date" formControlName="expectedDate" /></mat-form-field></div>
+          <mat-form-field appearance="outline"><mat-label>Livraison prévue</mat-label><input matInput type="date" formControlName="expectedDate" /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Devise</mat-label><mat-select formControlName="currency">@for (c of ref.currencyCodes(); track c) {<mat-option [value]="c">{{ c }}</mat-option>}</mat-select></mat-form-field>
+          @if (foreign()) {<mat-form-field appearance="outline"><mat-label>Taux indicatif (facultatif)</mat-label><input matInput appDecimal formControlName="exchangeRate" /><mat-hint>1 {{ currency() }} = … {{ ref.baseCurrency() }}</mat-hint></mat-form-field>}</div>
           @if (supplier(); as s) {
-            @if (!id() && s.isForeign) {<p class="blocked" role="alert">Fournisseur étranger : créez un <a [routerLink]="['/imports', 'new']" [queryParams]="{ supplierId: s.id }">dossier d’importation</a>.</p>}
-            @else if (!id() && s.status !== 'active') {<p class="blocked" role="alert">Fournisseur {{ s.statusLabel.toLowerCase() }} : aucune nouvelle commande n’est possible.</p>}
+            @if (!id() && s.isForeign) {<p class="muted terms-info">Fournisseur étranger : pour suivre les frais et la douane, un <a [routerLink]="['/imports', 'new']" [queryParams]="{ supplierId: s.id }">dossier d’importation</a> reste disponible.</p>}
+            @if (!id() && s.status !== 'active') {<p class="blocked" role="alert">Fournisseur {{ s.statusLabel.toLowerCase() }} : aucune nouvelle commande n’est possible.</p>}
             @else if (s.ordersBlocked) {<p class="blocked" role="alert">Seuil d’impayés dépassé : la commande ne pourra pas être confirmée tant que le solde dépasse le seuil.</p>}
             <p class="muted terms-info">@if (s.leadTimeDays !== null) {Délai de livraison habituel : {{ s.leadTimeDays }} jour(s). }@if (s.discountPct) {Remise habituelle de {{ s.discountPct }} % proposée sur les lignes.}</p>
           }
@@ -55,7 +63,7 @@ const today = () => new Date().toISOString().slice(0, 10);
               <mat-select [value]="warehouseId()" (selectionChange)="pickWarehouse($event.value)"><mat-option value="">Non précisé</mat-option>@for (w of warehouses(); track w.id) {<mat-option [value]="w.id">{{ w.code }} — {{ w.name }}</mat-option>}</mat-select></mat-form-field>
             @if (receiving(); as r) {<div class="ours"><strong>{{ r.name }}</strong><span>{{ r.address || 'Adresse non renseignée (Stock › Magasins)' }}</span></div>}</section>
         </div></div>
-        <div class="card sec"><h3>Lignes</h3><app-lines-editor [array]="lines" [opts]="{ price: true, discount: true, vat: true, priceLabel: 'Prix d’achat HT', defaultDiscount: supplier()?.discountPct ?? 0 }" /></div>
+        <div class="card sec"><h3>Lignes</h3><app-lines-editor [array]="lines" [opts]="lineOpts()" /></div>
         <div class="card sec"><mat-form-field appearance="outline" style="width:100%"><mat-label>Notes</mat-label><textarea matInput rows="2" formControlName="notes"></textarea></mat-form-field></div>
         <div class="toolbar-row"><span class="spacer"></span><a mat-button [routerLink]="id() ? ['/purchase-orders', id()] : ['/purchase-orders']">Annuler</a><button mat-flat-button color="primary" [disabled]="saving() || blocked()">Enregistrer</button></div>
       </form>}</div>`,
@@ -63,12 +71,16 @@ const today = () => new Date().toISOString().slice(0, 10);
 })
 export class OrderForm {
   id = input<string>();
-  private api = inject(Api); private fb = inject(FormBuilder); private router = inject(Router); private toast = inject(ToastService); private ref = inject(ReferenceDataService);
+  private api = inject(Api); private fb = inject(FormBuilder); private router = inject(Router); private toast = inject(ToastService); ref = inject(ReferenceDataService);
   supplierId = signal(''); supplierInit = signal<{ id: string; name: string } | null>(null); lines: FormArray<LineGroup> = this.fb.array<LineGroup>([]);
-  form = this.fb.nonNullable.group({ orderDate: [today()], expectedDate: [''], notes: [''], paymentTerms: ['', Validators.maxLength(500)], lines: this.lines });
+  form = this.fb.nonNullable.group({ orderDate: [today()], expectedDate: [''], notes: [''], paymentTerms: ['', Validators.maxLength(500)], currency: [''], exchangeRate: [null as number | null], lines: this.lines });
+  private currencyValue = toSignal(this.form.controls.currency.valueChanges, { initialValue: '' });
+  currency = computed(() => this.currencyValue() || this.ref.baseCurrency()); foreign = computed(() => this.ref.isForeign(this.currency()));
+  lineOpts = computed<LineOpts>(() => ({ price: true, discount: true, vat: true, priceLabel: this.foreign() ? `Prix d’achat HT (${this.currency()})` : 'Prix d’achat HT', defaultDiscount: this.supplier()?.discountPct ?? 0, ...(this.foreign() && { currency: this.currency(), priceDecimals: this.ref.decimalsOf(this.currency()) }) }));
   private route = inject(ActivatedRoute);
-  /** Une nouvelle commande est impossible pour un fournisseur étranger ou non actif (le serveur l'impose aussi). */
-  blocked = () => { const s = this.supplier(); return !this.id() && !!s && (s.isForeign || s.status !== 'active'); };
+  classification = viewChild(ClassificationFields); purchaseType = signal<PurchaseType>(''); dossierId = signal('');
+  /** Une nouvelle commande est impossible pour un fournisseur non actif (le serveur l'impose aussi). */
+  blocked = () => { const s = this.supplier(); return !this.id() && !!s && s.status !== 'active'; };
   loading = signal(false); saving = signal(false); error = signal('');
   // Adresses : celle du fournisseur (copiée sur la commande) et le magasin qui réceptionne
   supplier = signal<SupplierDto | null>(null); addressId = signal(''); currentAddress = signal<AddressSnapshot | null>(null);
@@ -83,7 +95,7 @@ export class OrderForm {
   private loadSupplier(id: string, useDefault: boolean) {
     this.api.get<SupplierDto>(`/suppliers/${id}`).subscribe({ next: (s) => {
       if (this.supplierId() !== id) return; this.supplier.set(s);
-      if (useDefault) { this.addressId.set(s.deliveryAddresses.find((a) => a.isDefault && !a.archived)?.id ?? ''); this.addressReady = true; this.applyTerms(s); }
+      if (useDefault) { this.addressId.set(s.deliveryAddresses.find((a) => a.isDefault && !a.archived)?.id ?? ''); this.addressReady = true; this.applyTerms(s); this.form.controls.currency.setValue((s.isForeign && s.currency) || this.ref.baseCurrency()); }
     }, error: () => undefined }); // sans « fournisseurs : consulter », le serveur applique l'adresse par défaut
   }
   /** Paramètres commerciaux de la fiche : conditions de paiement et date de livraison prévue (délai habituel). */
@@ -94,20 +106,22 @@ export class OrderForm {
     if (s.leadTimeDays !== null && date && !this.form.controls.expectedDate.dirty) this.form.controls.expectedDate.setValue(iso(new Date(Date.parse(date) + s.leadTimeDays * 86_400_000).toISOString()));
   }
   ngOnInit() {
-    this.ref.load$().subscribe(); const id = this.id();
+    this.ref.load$().subscribe(() => { if (!this.form.controls.currency.value) this.form.controls.currency.setValue(this.ref.baseCurrency()); }); const id = this.id();
     this.api.get<Warehouse[]>('/warehouses').subscribe((w) => {
       this.warehouses.set(w.filter((x) => x.isActive));
       if (!this.id() && !this.warehouseTouched) this.warehouseId.set(w.find((x) => x.isActive && x.isDefault)?.id ?? '');
     });
-    const preselected = this.route.snapshot.queryParamMap.get('supplierId'); // depuis la fiche fournisseur
+    const preselected = this.route.snapshot.queryParamMap.get('supplierId'); // depuis la fiche fournisseur ou un dossier
+    if (!id) this.dossierId.set(this.route.snapshot.queryParamMap.get('importDossierId') ?? '');
     if (!id && preselected) this.pickSupplier(preselected);
     if (!id) return; this.loading.set(true);
     this.api.get(`/purchase-orders/${id}`).subscribe({ next: (o) => {
       if (!o.editable) { this.toast.error('Seule une commande en brouillon est modifiable'); this.router.navigate(['/purchase-orders', id]); return; }
       this.currentAddress.set(o.supplierAddress); this.addressId.set(o.supplierAddress?.addressId ?? ''); this.keptAddress = o.supplierAddress?.addressId ?? ''; this.addressReady = true;
       this.currentReceiving.set(o.receivingAddress); this.warehouseId.set(o.receivingAddress?.warehouseId ?? ''); this.keptWarehouse = o.receivingAddress?.warehouseId ?? '';
-      this.supplierId.set(o.supplierId); this.loadSupplier(o.supplierId, false); this.supplierInit.set({ id: o.supplierId, name: o.supplier?.name }); this.form.patchValue({ orderDate: iso(o.orderDate), expectedDate: iso(o.expectedDate), notes: o.notes ?? '', paymentTerms: o.paymentTerms ?? '' });
-      o.lines.forEach((l: any) => this.lines.push(lineGroup(this.fb, { productId: l.productId ?? '', reference: l.reference ?? '', designation: l.designation, quantity: l.quantity, unitPrice: this.ref.fromMinor(l.unitPriceMinor), discountPct: l.discountPct, vatCode: l.vat?.code })));  
+      this.purchaseType.set(o.purchaseType ?? ''); this.dossierId.set(o.importDossierId ?? '');
+      this.supplierId.set(o.supplierId); this.loadSupplier(o.supplierId, false); this.supplierInit.set({ id: o.supplierId, name: o.supplier?.name }); this.form.patchValue({ orderDate: iso(o.orderDate), expectedDate: iso(o.expectedDate), notes: o.notes ?? '', paymentTerms: o.paymentTerms ?? '', currency: o.currency ?? '', exchangeRate: o.exchangeRate && o.exchangeRate !== 1 ? o.exchangeRate : null });
+      o.lines.forEach((l: any) => this.lines.push(lineGroup(this.fb, { productId: l.productId ?? '', reference: l.reference ?? '', designation: l.designation, quantity: l.quantity, unitPrice: this.ref.fromMinor(l.unitPriceMinor, this.ref.decimalsOf(o.currency ?? '')), discountPct: l.discountPct, vatCode: l.vat?.code })));  
       this.loading.set(false); }, error: (e) => { this.toast.error(errorMessage(e)); this.router.navigate(['/purchase-orders']); } });
   }
   save() {
@@ -118,118 +132,255 @@ export class OrderForm {
       // Nouvelle commande sans choix explicite : le serveur retient le magasin par défaut
       ...((this.id() ? this.warehouseId() !== this.keptWarehouse : this.warehouseTouched || !!this.warehouseId()) && { receivingWarehouseId: this.warehouseId() || null }),
     };
-    const body = { ...addresses, supplierId: this.supplierId(), orderDate: v.orderDate || undefined, expectedDate: v.expectedDate || undefined, notes: v.notes || undefined,
+    const body = { ...addresses, ...this.classification()?.body(), supplierId: this.supplierId(), orderDate: v.orderDate || undefined, expectedDate: v.expectedDate || undefined, notes: v.notes || undefined,
       // Champ intact et vide (fiche fournisseur non consultable) : le serveur reprend les conditions de la fiche
       ...((this.form.controls.paymentTerms.dirty || v.paymentTerms.trim()) && { paymentTerms: v.paymentTerms.trim() }),
-      lines: this.lines.getRawValue().map((l) => ({ ...(l.productId && { productId: l.productId }), designation: l.designation, quantity: Number(l.quantity), unitPriceMinor: this.ref.toMinor(Number(l.unitPrice)), discountPct: Number(l.discountPct) || 0, ...(l.vatCode && { vatCode: l.vatCode }) })) };
+      currency: this.currency(), ...(this.foreign() && v.exchangeRate && { exchangeRate: v.exchangeRate }),
+      lines: this.lines.getRawValue().map((l) => ({ ...(l.productId && { productId: l.productId }), designation: l.designation, quantity: Number(l.quantity), unitPriceMinor: this.ref.toMinor(Number(l.unitPrice), this.ref.decimalsOf(this.currency())), discountPct: Number(l.discountPct) || 0, ...(l.vatCode && { vatCode: l.vatCode }) })) };
     const id = this.id(); (id ? this.api.put(`/purchase-orders/${id}`, body) : this.api.post('/purchase-orders', body)).subscribe({ next: (o) => { this.toast.success('Commande enregistrée'); this.router.navigate(['/purchase-orders', o.id]); }, error: (e) => { this.error.set(errorMessage(e)); this.saving.set(false); } });
   }
 }
 
-/** Réception de marchandises : depuis une commande (quantités à recevoir, magasin, séries). */
+interface SourceLine { orderLineId?: string; invoiceLineId?: string; productId: string; designation: string; reference?: string | null; unit: string | null; ordered: number | null; received: number; remaining: number | null; hasSerial?: boolean }
+
+/**
+ * Réception de marchandises : depuis une commande, depuis une facture, ou directe. Seules les quantités acceptées entrent en
+ * stock (à l'enregistrement définitif) ; aucune facture ni dette n'est créée.
+ */
 @Component({
   selector: 'app-receipt-form',
-  imports: [QtyPipe, DecimalInput, ReactiveFormsModule, RouterLink, MatFormFieldModule, MatInputModule, MatSelectModule, MatButtonModule, PageHeader, Skeleton, AddressSelect],
+  imports: [ClassificationFields, QtyPipe, DecimalInput, ReactiveFormsModule, RouterLink, MatFormFieldModule, MatInputModule, MatSelectModule, MatButtonModule, MatAutocompleteModule, PageHeader, Skeleton, AddressSelect, PartyPicker, Icon],
   template: `
-    <div class="page"><app-page-header title="Nouvelle réception" [subtitle]="order() ? 'Commande ' + order().number + ' — ' + order().supplier?.name : ''" />
+    <div class="page"><app-page-header [title]="id() ? 'Modifier la réception' : 'Nouvelle réception'" [subtitle]="subtitle()" />
       @if (loading()) {<div class="card"><app-skeleton /></div>} @else {
       <form [formGroup]="form" (ngSubmit)="save()">
         @if (error()) {<div class="card err" role="alert">{{ error() }}</div>}
         <div class="card sec"><div class="form-grid">
+          @if (mode() === 'direct') {<app-party-picker label="Fournisseur" [extra]="{ status: 'all' }" [initial]="supplierInit()" [readonly]="!!id()" (picked)="pickSupplier($event)" />}
+          @else {<mat-form-field appearance="outline"><mat-label>Fournisseur</mat-label><input matInput [value]="supplier()?.name ?? ''" readonly /></mat-form-field>}
           <mat-form-field appearance="outline"><mat-label>Magasin de réception</mat-label><mat-select formControlName="warehouseId">@for (w of warehouses(); track w.id) {<mat-option [value]="w.id">{{ w.code }} — {{ w.name }}</mat-option>}</mat-select>
             @if (form.controls.warehouseId.invalid && form.controls.warehouseId.touched) {<mat-error>Magasin requis (créez-en dans Stock › Magasins)</mat-error>}</mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Date de réception</mat-label><input matInput type="date" formControlName="receiptDate" /></mat-form-field>
-          <mat-form-field appearance="outline"><mat-label>N° du bon de livraison fournisseur</mat-label><input matInput formControlName="deliveryNoteRef" /></mat-form-field></div></div>
+          <mat-form-field appearance="outline"><mat-label>N° du bon de livraison fournisseur</mat-label><input matInput formControlName="deliveryNoteRef" /></mat-form-field>
+          <app-classification [supplierId]="supplierId()" [(type)]="purchaseType" [(dossier)]="dossierId" />
+          @if (mode() === 'direct') {<mat-form-field appearance="outline"><mat-label>Devise des prix provisoires</mat-label><mat-select formControlName="currency">@for (c of ref.currencyCodes(); track c) {<mat-option [value]="c">{{ c }}</mat-option>}</mat-select></mat-form-field>}
+          @if (mode() !== 'invoice' && foreign()) {<mat-form-field appearance="outline"><mat-label>Taux de la valorisation provisoire</mat-label><input matInput appDecimal formControlName="exchangeRate" /><mat-hint>1 {{ currency() }} = … {{ ref.baseCurrency() }} (vide = taux du jour enregistré)</mat-hint></mat-form-field>}</div>
+          <p class="muted small">@if (mode() === 'invoice') {La valeur d’entrée en stock est celle de la facture.} @else if (mode() === 'order') {Valeur provisoire au prix de la commande, régularisée à la facture.} @else {Sans commande ni facture, le prix saisi valorise provisoirement le stock ; la facture le régularisera.}</p></div>
         <div class="card sec"><h3>Adresses</h3><div class="addr-grid">
-          <section><h4>Adresse du fournisseur</h4><app-address-select label="Adresse du fournisseur" noneLabel="Aucune (adresse principale)" [addresses]="supplier()?.deliveryAddresses ?? []" [current]="currentAddress()" [(value)]="addressId" /></section>
+          <section><h4>Adresse du fournisseur</h4>@if (supplier()) {<app-address-select label="Adresse du fournisseur" noneLabel="Aucune (adresse principale)" [addresses]="supplier()?.deliveryAddresses ?? []" [current]="currentAddress()" [(value)]="addressId" />} @else {<p class="muted">Sélectionnez un fournisseur.</p>}</section>
           <section><h4>Adresse de réception (notre entreprise)</h4>
             @if (receiving(); as r) {<div class="ours"><strong>{{ r.name }}</strong><span>{{ r.address || 'Adresse non renseignée (Stock › Magasins)' }}</span></div>}
             @else {<p class="muted">Choisissez le magasin de réception ci-dessus.</p>}</section>
         </div></div>
-        <div class="card sec"><h3>Quantités reçues</h3><div class="table-wrap"><table class="lines"><thead><tr><th>Désignation</th><th class="r">Commandé</th><th class="r">Déjà reçu</th><th class="r">Reste</th><th class="r">Reçu maintenant</th><th>N° de série (un par ligne)</th></tr></thead>
-          <tbody formArrayName="rows">@for (g of rows.controls; track $index; let i = $index) {<tr [formGroupName]="i"><td>{{ info[i]?.designation }}</td><td class="r">{{ info[i]?.quantity | qty }}</td><td class="r">{{ info[i]?.receivedQty | qty }}</td><td class="r">{{ info[i]?.remainingQty | qty }}</td>
-            <td class="r"><input appDecimal class="q" formControlName="quantity" aria-label="Quantité reçue" [class.bad]="g.controls.quantity.invalid" />@if (g.controls.quantity.invalid) {<small class="err" role="alert">{{ qtyError(g.controls.quantity) }}</small>}</td><td><textarea rows="1" formControlName="serials" aria-label="Numéros de série"></textarea></td></tr>}</tbody></table></div>
-          <p class="muted">Réception partielle possible : le reste pourra être reçu plus tard. L’entrée en stock a lieu à la validation.</p></div>
+        <div class="card sec"><h3>Contrôle de réception</h3>
+          @if (!rows.length) {<p class="muted">{{ mode() === 'direct' ? 'Ajoutez les articles reçus ci-dessous.' : 'Aucune quantité ne reste à recevoir sur ce document.' }}</p>}
+          @else {<div class="table-wrap"><table class="lines rec"><thead><tr><th>Article</th>@if (mode() !== 'direct') {<th class="r">Reste</th>}<th class="r">Attendu</th><th class="r">Accepté</th><th class="r">Refusé</th><th class="r">Endommagé</th><th class="r">Manquant</th><th>Motif / observation</th>@if (mode() === 'direct') {<th class="r">P.U. HT ({{ currency() }})</th>}<th>N° de série acceptés</th><th></th></tr></thead>
+            <tbody formArrayName="rows">@for (g of rows.controls; track g; let i = $index) {<tr [formGroupName]="i">
+              <td class="what">{{ info.get(g)?.designation }}<small class="muted">{{ info.get(g)?.reference }}@if (info.get(g)?.unit) { · {{ info.get(g)?.unit }}}</small></td>
+              @if (mode() !== 'direct') {<td class="r">{{ info.get(g)?.remaining | qty }}<small class="muted">sur {{ info.get(g)?.ordered | qty }}</small></td>}
+              <td class="r"><input appDecimal class="q" formControlName="expected" aria-label="Quantité attendue" /></td>
+              <td class="r"><input appDecimal class="q" formControlName="quantity" aria-label="Quantité acceptée" [class.bad]="g.controls.quantity.invalid" />@if (g.controls.quantity.invalid) {<small class="err" role="alert">{{ qtyError(g.controls.quantity) }}</small>}</td>
+              <td class="r"><input appDecimal class="q" formControlName="rejected" aria-label="Quantité refusée" /></td>
+              <td class="r"><input appDecimal class="q" formControlName="damaged" aria-label="Quantité endommagée" /></td>
+              <td class="r"><input appDecimal class="q" formControlName="missing" aria-label="Quantité manquante" /></td>
+              <td><input class="why" formControlName="reason" aria-label="Motif" maxlength="300" /></td>
+              @if (mode() === 'direct') {<td class="r"><input appDecimal class="q" formControlName="price" aria-label="Prix unitaire provisoire" /></td>}
+              <td><textarea rows="1" formControlName="serials" aria-label="Numéros de série" placeholder="un par ligne"></textarea></td>
+              <td><button mat-icon-button type="button" (click)="rows.removeAt(i)" aria-label="Retirer la ligne"><app-icon name="delete" /></button></td></tr>}</tbody></table></div>}
+          @if (mode() === 'direct') {<mat-form-field appearance="outline" subscriptSizing="dynamic" class="picker"><mat-label>Ajouter un article du catalogue</mat-label><app-icon matPrefix name="search" />
+            <input matInput [formControl]="search" [matAutocomplete]="pa" placeholder="Référence ou désignation" />
+            <mat-autocomplete #pa="matAutocomplete" (optionSelected)="addProduct($event.option.value)">@for (p of options(); track p.id) {<mat-option [value]="p">{{ p.reference }} — {{ p.name }}</mat-option>}</mat-autocomplete></mat-form-field>}
+          <p class="muted small">Reçu physiquement = accepté + refusé + endommagé. Seul l’accepté entre en stock ; le reste demeure à recevoir. L’entrée a lieu à la validation.</p></div>
+        <div class="card sec"><mat-form-field appearance="outline" style="width:100%" subscriptSizing="dynamic"><mat-label>Observations</mat-label><textarea matInput rows="2" formControlName="notes"></textarea></mat-form-field></div>
         <div class="toolbar-row"><span class="spacer"></span><a mat-button routerLink="/goods-receipts">Annuler</a><button mat-flat-button color="primary" [disabled]="saving()">Enregistrer</button></div>
       </form>}</div>`,
-  styles: `.sec{margin-bottom:16px}h3{margin:0 0 12px;font-size:16px}.err{color:var(--danger);margin-bottom:16px}.lines{width:100%;border-collapse:collapse;min-width:640px}.lines th,.lines td{padding:6px 8px;border-bottom:1px solid var(--erp-border);text-align:left}.r{text-align:right!important}.q{width:90px;text-align:right;font:inherit;border:1px solid var(--border-strong);border-radius:6px;padding:6px}textarea{font:inherit;border:1px solid var(--border-strong);border-radius:6px;padding:6px;width:100%}${ADDRESS_STYLES}`,
+  styles: `.sec{margin-bottom:16px}h3{margin:0 0 12px;font-size:16px}.err{color:var(--danger);margin-bottom:16px}.small{font-size:12px}.lines{width:100%;border-collapse:collapse}.rec{min-width:980px}.lines th,.lines td{padding:6px 5px;border-bottom:1px solid var(--erp-border);text-align:left;vertical-align:top}.lines th{font-size:12px;color:var(--muted);font-weight:500}.r{text-align:right!important}small{display:block;font-size:11px}.what{min-width:150px}
+    .lines input,.lines textarea{font:inherit;border:1px solid var(--border-strong);border-radius:6px;padding:6px;box-sizing:border-box}.q{width:68px;text-align:right}.why{width:140px}textarea{width:130px}.bad{border-color:var(--danger)!important}.picker{width:100%;max-width:520px;margin-top:12px}${ADDRESS_STYLES}`,
 })
 export class ReceiptForm {
-  id = input<string>(); orderId = input<string | undefined>(undefined, { alias: 'orderId' });
-  private api = inject(Api); private fb = inject(FormBuilder); private router = inject(Router); private toast = inject(ToastService);
-  rows = this.fb.array([] as ReturnType<ReceiptForm['row']>[]); info: any[] = []; order = signal<any>(null); warehouses = signal<Warehouse[]>([]);
-  supplier = signal<SupplierDto | null>(null); addressId = signal(''); currentAddress = signal<AddressSnapshot | null>(null); private keptAddress: string | undefined; private addressReady = false;
+  id = input<string>(); orderId = input<string | undefined>(undefined, { alias: 'orderId' }); invoiceId = input<string | undefined>(undefined, { alias: 'invoiceId' });
+  private api = inject(Api); private fb = inject(FormBuilder); private router = inject(Router); private toast = inject(ToastService); ref = inject(ReferenceDataService); private units = inject(UnitsService);
+  rows = this.fb.array([] as ReturnType<ReceiptForm['row']>[]); info = new Map<unknown, SourceLine>(); warehouses = signal<Warehouse[]>([]);
+  mode = signal<'order' | 'invoice' | 'direct'>('direct'); sourceId = ''; sourceNumber = signal('');
+  classification = viewChild(ClassificationFields); purchaseType = signal<PurchaseType>(''); dossierId = signal(''); private query = inject(ActivatedRoute).snapshot.queryParamMap;
+  supplier = signal<SupplierDto | null>(null); supplierId = signal(''); supplierInit = signal<{ id: string; name: string } | null>(null); addressId = signal(''); currentAddress = signal<AddressSnapshot | null>(null); private keptAddress: string | undefined; private addressReady = false;
   private selectedWarehouse = signal('');
   receiving = computed(() => this.warehouses().find((w) => w.id === this.selectedWarehouse()) ?? null);
-  /** Copie de la commande (ou de la réception) puis adresses disponibles du fournisseur. */
-  private initAddress(snapshot: AddressSnapshot | null) { this.currentAddress.set(snapshot); this.addressId.set(snapshot?.addressId ?? ''); this.keptAddress = snapshot?.addressId ?? ''; this.addressReady = true; }  
-  form = this.fb.nonNullable.group({ warehouseId: ['', Validators.required], receiptDate: [today()], deliveryNoteRef: [''], rows: this.rows });
-  loading = signal(true); saving = signal(false); error = signal('');
-  private units = inject(UnitsService); qtyError = quantityError;
-  row(q = 0, serials = '', line?: { unit?: string | null; remainingQty?: number; quantity?: number }) {
-    const g = this.fb.nonNullable.group({ quantity: [q as number | null], serials: [serials] });
-    g.controls.quantity.addValidators(quantityValidator(() => this.units.decimalsOf(line?.unit), { allowZero: true, optional: true, carried: () => (line && (q === line.remainingQty || q === line.quantity) ? q : undefined) }));
+  form = this.fb.nonNullable.group({ warehouseId: ['', Validators.required], receiptDate: [today()], deliveryNoteRef: [''], currency: [''], exchangeRate: [null as number | null], notes: [''], rows: this.rows });
+  private currencyValue = toSignal(this.form.controls.currency.valueChanges, { initialValue: '' });
+  currency = computed(() => this.currencyValue() || this.ref.baseCurrency()); foreign = computed(() => this.ref.isForeign(this.currency()));
+  loading = signal(true); saving = signal(false); error = signal(''); qtyError = quantityError; private key = crypto.randomUUID();
+  search = new FormControl('', { nonNullable: true }); options = signal<{ id: string; reference: string; name: string; hasSerial?: boolean; unitCode?: string | null; quantityDecimals?: number; kind?: string; purchaseCurrency?: string | null; purchasePriceMinor?: number | null; purchasePriceForeignMinor?: number | null }[]>([]);
+  subtitle = () => (this.mode() === 'order' ? `Depuis la commande ${this.sourceNumber()}` : this.mode() === 'invoice' ? `Depuis la facture ${this.sourceNumber()}` : 'Réception directe, sans commande ni facture');
+  private destroy = inject(DestroyRef);
+  private initAddress(snapshot: AddressSnapshot | null) { this.currentAddress.set(snapshot); this.addressId.set(snapshot?.addressId ?? ''); this.keptAddress = snapshot?.addressId ?? ''; this.addressReady = true; }
+  row(v: { quantity?: number | null; expected?: number | null; rejected?: number | null; damaged?: number | null; missing?: number | null; reason?: string; serials?: string; price?: number | null } = {}, line?: SourceLine) {
+    const g = this.fb.nonNullable.group({ quantity: [v.quantity ?? (null as number | null)], expected: [v.expected ?? (null as number | null)], rejected: [v.rejected ?? (null as number | null)], damaged: [v.damaged ?? (null as number | null)], missing: [v.missing ?? (null as number | null)], reason: [v.reason ?? ''], serials: [v.serials ?? ''], price: [v.price ?? (null as number | null)] });
+    g.controls.quantity.addValidators(quantityValidator(() => this.units.decimalsOf(line?.unit), { allowZero: true, optional: true, carried: () => (line && v.quantity === line.remaining ? v.quantity : undefined) }));
+    if (line) this.info.set(g, line);
     return g;
   }
+  pickSupplier(id: string, keep = false) {
+    this.supplierId.set(id); this.supplier.set(null); if (!id) return;
+    this.api.get<SupplierDto>(`/suppliers/${id}`).subscribe({ next: (s) => { this.supplier.set(s); if (keep) return; this.addressId.set(s.deliveryAddresses.find((a) => a.isDefault && !a.archived)?.id ?? ''); this.addressReady = true; if (this.mode() === 'direct') this.form.controls.currency.setValue((s.isForeign && s.currency) || this.ref.baseCurrency()); }, error: () => undefined });
+  }
+  addProduct(p: ReturnType<ReceiptForm['options']>[number]) {
+    this.search.setValue('');
+    if (p.kind === 'service') { this.toast.error(`« ${p.name} » est un service : aucune réception.`); return; }
+    const c = this.currency(); const known = this.ref.isForeign(c) ? (p.purchaseCurrency === c ? p.purchasePriceForeignMinor : null) : p.purchaseCurrency ? null : p.purchasePriceMinor;
+    this.rows.push(this.row({ quantity: 1, price: known ? this.ref.fromMinor(known, this.ref.decimalsOf(c)) : null }, { productId: p.id, designation: p.name, reference: p.reference, unit: p.unitCode ?? null, ordered: null, received: 0, remaining: null, hasSerial: p.hasSerial }));
+  }
   ngOnInit() {
-    this.form.controls.warehouseId.valueChanges.subscribe((v) => this.selectedWarehouse.set(v));
-    this.api.get('/warehouses').subscribe((w) => { this.warehouses.set(w.filter((x: { isActive: boolean }) => x.isActive)); const d = w.find((x: { isDefault: boolean }) => x.isDefault); if (d && !this.form.controls.warehouseId.value) this.form.controls.warehouseId.setValue(d.id); });
+    this.ref.load$().subscribe(() => { if (!this.form.controls.currency.value) this.form.controls.currency.setValue(this.ref.baseCurrency()); });
+    this.form.controls.warehouseId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((v) => this.selectedWarehouse.set(v));
+    this.search.valueChanges.pipe(debounceTime(250), switchMap((v) => (v.length ? this.api.get('/products', { q: v, limit: 10, active: 'true' }) : of(null))), takeUntilDestroyed(this.destroy)).subscribe((r) => { if (r) this.options.set(r.items); });
+    this.api.get('/warehouses').subscribe((w) => { this.warehouses.set(w.filter((x: { isActive: boolean }) => x.isActive)); const d = w.find((x: { isDefault: boolean }) => x.isDefault); if (d && !this.form.controls.warehouseId.value) this.form.controls.warehouseId.setValue(d.id); else this.selectedWarehouse.set(this.form.controls.warehouseId.value); });
+    this.units.load(() => this.rows.controls.forEach((g) => g.controls.quantity.updateValueAndValidity()));
     const id = this.id();
-    const load = (orderId: string, cur?: Record<string, { quantity: number; serials: string[] }>) => this.api.get(`/purchase-orders/${orderId}`).subscribe({ next: (o) => {
-      this.order.set(o); if (!this.id()) { this.initAddress(o.supplierAddress); if (o.receivingAddress?.warehouseId) this.form.controls.warehouseId.setValue(o.receivingAddress.warehouseId); }
-      this.api.get<SupplierDto>(`/suppliers/${o.supplierId}`).subscribe({ next: (s) => this.supplier.set(s), error: () => undefined });
-      this.info = o.lines.filter((l: any) => l.productId && (cur?.[l.id] || l.remainingQty > 0)).map((l: any) => ({ ...l, remainingQty: cur?.[l.id] ? l.remainingQty : l.remainingQty }));  
-      this.info.forEach((l) => this.rows.push(this.row(cur?.[l.id]?.quantity ?? l.remainingQty, (cur?.[l.id]?.serials ?? []).join('\n'), l))); this.units.load(() => this.rows.controls.forEach((g) => g.controls.quantity.updateValueAndValidity())); this.loading.set(false); }, error: (e) => { this.toast.error(errorMessage(e)); this.router.navigate(['/goods-receipts']); } });
-    if (id) this.api.get(`/goods-receipts/${id}`).subscribe((r) => { this.initAddress(r.supplierAddress); this.form.patchValue({ warehouseId: r.warehouseId, receiptDate: iso(r.receiptDate), deliveryNoteRef: r.deliveryNoteRef ?? '' }); load(r.purchaseOrderId, Object.fromEntries(r.lines.map((l: any) => [l.orderLineId, { quantity: l.quantity, serials: l.serials }]))); });  
-    else if (this.orderId()) load(this.orderId()!); else { this.toast.error('Choisissez une commande depuis sa fiche (bouton « Réceptionner »).'); this.router.navigate(['/purchase-orders']); }
+    if (!id) {
+      this.dossierId.set(this.query.get('importDossierId') ?? '');
+      const supplier = this.query.get('supplierId');
+      if (this.invoiceId()) this.fromSource('invoice', this.invoiceId()!); else if (this.orderId()) this.fromSource('order', this.orderId()!);
+      else { if (supplier) { this.pickSupplier(supplier); this.api.get(`/suppliers/${supplier}`).subscribe({ next: (s) => this.supplierInit.set({ id: s.id, name: s.name }), error: () => undefined }); } this.loading.set(false); }
+      return;
+    }
+    this.api.get(`/goods-receipts/${id}`).subscribe({ next: (r) => {
+      if (!r.editable) { this.router.navigate(['/goods-receipts', id]); return; }
+      this.purchaseType.set(r.purchaseType ?? ''); this.dossierId.set(r.importDossierId ?? '');
+      this.initAddress(r.supplierAddress); this.form.patchValue({ warehouseId: r.warehouseId, receiptDate: iso(r.receiptDate), deliveryNoteRef: r.deliveryNoteRef ?? '', currency: r.currency ?? '', exchangeRate: r.exchangeRate && r.exchangeRate !== 1 ? r.exchangeRate : null, notes: r.notes ?? '' });
+      const values = (l: any) => ({ quantity: l.acceptedQty, expected: l.expectedQty, rejected: l.rejectedQty || null, damaged: l.damagedQty || null, missing: l.missingQty || null, reason: l.reason ?? '', serials: l.serials.join('\n'), price: l.unitPriceMinor ? this.ref.fromMinor(l.unitPriceMinor, this.ref.decimalsOf(r.currency ?? '')) : null });
+      if (r.purchaseInvoiceId) this.fromSource('invoice', r.purchaseInvoiceId, r.lines.map((l: any) => ({ key: l.invoiceLineId, v: values(l) })));
+      else if (r.purchaseOrderId) this.fromSource('order', r.purchaseOrderId, r.lines.map((l: any) => ({ key: l.orderLineId, v: values(l) })));
+      else { this.pickSupplier(r.supplierId, true); this.supplierInit.set({ id: r.supplierId, name: r.supplier?.name }); for (const l of r.lines) this.rows.push(this.row(values(l), { productId: l.productId, designation: l.designation, unit: null, ordered: null, received: 0, remaining: null })); this.loading.set(false); }
+    }, error: (e) => { this.toast.error(errorMessage(e)); this.router.navigate(['/goods-receipts']); } });
+  }
+  private fromSource(kind: 'order' | 'invoice', sourceId: string, current?: { key: string; v: ReturnType<typeof Object> }[]) {
+    this.mode.set(kind); this.sourceId = sourceId;
+    this.api.get(kind === 'order' ? `/purchase-orders/${sourceId}` : `/purchase-invoices/${sourceId}`).subscribe({ next: (d) => {
+      this.sourceNumber.set(d.number ?? d.supplierInvoiceNumber); this.supplierId.set(d.supplierId);
+      if (!this.id()) { this.initAddress(d.supplierAddress ?? null); if (!d.supplierAddress) this.addressReady = false; if (d.receivingAddress?.warehouseId) this.form.controls.warehouseId.setValue(d.receivingAddress.warehouseId); if (d.currency) this.form.controls.currency.setValue(d.currency); }
+      this.pickSupplier(d.supplierId, true);
+      if (!this.id()) { this.purchaseType.set(d.purchaseType ?? ''); this.dossierId.set(d.importDossierId ?? ''); }
+      for (const l of d.lines) {
+        const remaining = kind === 'order' ? l.remainingQty : l.remainingToReceiveQty;
+        const cur = current?.find((c) => c.key === l.id);
+        if (!l.productId || l.stockable === false || (!cur && !(remaining > 0))) continue;
+        const source: SourceLine = { ...(kind === 'order' ? { orderLineId: l.id } : { invoiceLineId: l.id }), productId: l.productId, designation: l.designation, reference: l.reference, unit: l.unit, ordered: l.quantity, received: l.receivedQty, remaining };
+        this.rows.push(this.row((cur?.v as object) ?? { quantity: remaining, expected: remaining }, source));
+      }
+      this.loading.set(false);
+    }, error: (e) => { this.toast.error(errorMessage(e)); this.router.navigate(['/goods-receipts']); } });
   }
   save() {
-    this.error.set(''); if (this.form.controls.warehouseId.invalid) { this.form.markAllAsTouched(); return; }
+    this.error.set(''); if (!this.supplierId()) { this.error.set('Sélectionnez un fournisseur.'); return; }
+    if (this.form.controls.warehouseId.invalid) { this.form.markAllAsTouched(); return; }
     if (this.rows.invalid) { this.error.set('Corrigez les quantités reçues (nombre de décimales de l’unité).'); return; }
-    const v = this.form.getRawValue(); const lines = this.info.map((l, i) => ({ orderLineId: l.id, quantity: Number(v.rows[i]!.quantity), serials: v.rows[i]!.serials.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) })).filter((l) => l.quantity > 0).map((l) => ({ ...l, ...(l.serials.length ? {} : { serials: undefined }) }));
-    if (!lines.length) { this.error.set('Indiquez au moins une quantité reçue.'); return; }
-    this.saving.set(true); const body = { ...(this.addressReady && this.addressId() !== this.keptAddress && { supplierAddressId: this.addressId() || null }), purchaseOrderId: this.order().id, warehouseId: v.warehouseId, receiptDate: v.receiptDate, deliveryNoteRef: v.deliveryNoteRef || undefined, lines }; const id = this.id();
-    (id ? this.api.put(`/goods-receipts/${id}`, body) : this.api.post('/goods-receipts', body)).subscribe({ next: (r) => { this.toast.success('Réception enregistrée'); this.router.navigate(['/goods-receipts', r.id]); }, error: (e) => { this.error.set(errorMessage(e)); this.saving.set(false); } });
+    const dec = this.ref.decimalsOf(this.currency()); const n = (v: number | null) => Number(v) || 0;
+    const lines = this.rows.controls.map((g) => { const v = g.getRawValue(); const s = this.info.get(g)!; const defects = n(v.rejected) + n(v.damaged) + n(v.missing);
+      const serials = v.serials.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+      return { total: n(v.quantity) + defects, body: { ...(s.orderLineId && { orderLineId: s.orderLineId }), ...(s.invoiceLineId && { invoiceLineId: s.invoiceLineId }), ...(this.mode() === 'direct' && { productId: s.productId }), quantity: n(v.quantity),
+        ...(v.expected !== null && (defects > 0 || g.controls.expected.dirty) && { expectedQty: n(v.expected) }), ...(v.rejected && { rejectedQty: n(v.rejected) }), ...(v.damaged && { damagedQty: n(v.damaged) }), ...(v.missing && { missingQty: n(v.missing) }), ...(v.reason.trim() && { reason: v.reason.trim() }), ...(serials.length && { serials }), ...(this.mode() === 'direct' && v.price && { unitPriceMinor: this.ref.toMinor(v.price, dec) }) } };
+    }).filter((l) => l.total > 0).map((l) => l.body);
+    if (!lines.length) { this.error.set('Indiquez au moins une quantité (acceptée, refusée, endommagée ou manquante).'); return; }
+    const v = this.form.getRawValue(); const id = this.id();
+    const body = { ...this.classification()?.body(), ...(this.addressReady && this.addressId() !== this.keptAddress && { supplierAddressId: this.addressId() || null }), ...(this.mode() === 'order' && { purchaseOrderId: this.sourceId }), ...(this.mode() === 'invoice' && { purchaseInvoiceId: this.sourceId }), ...(this.mode() === 'direct' && { supplierId: this.supplierId(), currency: this.currency() }),
+      warehouseId: v.warehouseId, receiptDate: v.receiptDate, deliveryNoteRef: v.deliveryNoteRef.trim() || undefined, notes: v.notes.trim() || undefined, ...(this.mode() !== 'invoice' && this.foreign() && v.exchangeRate && { exchangeRate: v.exchangeRate }), lines };
+    this.saving.set(true);
+    (id ? this.api.put(`/goods-receipts/${id}`, body) : this.api.postOnce('/goods-receipts', body, this.key)).subscribe({ next: (r) => { this.toast.success('Réception enregistrée'); this.router.navigate(['/goods-receipts', r.id]); }, error: (e) => { this.error.set(errorMessage(e)); this.saving.set(false); this.key = crypto.randomUUID(); } });
   }
 }
 
-/** Facture d'achat : saisie du n° fournisseur, lignes (pré-remplies depuis la commande : quantités reçues non facturées). */
+type Source = { receiptId: string; receiptLineId: string; quantity: number };
+/** Facture fournisseur : directe, depuis une commande ou depuis des réceptions. L'enregistrer crée la dette, jamais de stock. */
 @Component({
   selector: 'app-purchase-invoice-form',
-  imports: [ReactiveFormsModule, RouterLink, MatFormFieldModule, MatInputModule, MatButtonModule, PageHeader, Skeleton, LinesEditor, PartyPicker],
+  imports: [ClassificationFields, DecimalInput, ReactiveFormsModule, RouterLink, MatFormFieldModule, MatInputModule, MatSelectModule, MatButtonModule, PageHeader, Skeleton, LinesEditor, PartyPicker, Icon],
   template: `
-    <div class="page"><app-page-header [title]="id() ? 'Modifier la facture d’achat' : 'Nouvelle facture d’achat'" subtitle="Contrôle à la validation : on ne facture pas plus que reçu ; les écarts de prix sont consignés." />
+    <div class="page"><app-page-header [title]="id() ? 'Modifier la facture d’achat' : 'Nouvelle facture d’achat'" subtitle="La facture crée la dette à son enregistrement définitif ; le stock n’augmente qu’à la réception." />
       @if (loading()) {<div class="card"><app-skeleton /></div>} @else {
       <form [formGroup]="form" (ngSubmit)="save()">
         @if (error()) {<div class="card err" role="alert">{{ error() }}</div>}
         <div class="card sec"><div class="form-grid">
-          <app-party-picker label="Fournisseur" endpoint="/suppliers" [extra]="{ status: 'all' }" [readonly]="!!orderId()" [initial]="supplierInit()" (picked)="supplierId.set($event)" />
+          <app-party-picker label="Fournisseur" endpoint="/suppliers" [extra]="{ status: 'all' }" [readonly]="fixedSupplier()" [initial]="supplierInit()" (picked)="pickSupplier($event)" />
           <mat-form-field appearance="outline"><mat-label>N° de la facture fournisseur</mat-label><input matInput formControlName="supplierInvoiceNumber" />@if (form.controls.supplierInvoiceNumber.invalid && form.controls.supplierInvoiceNumber.touched) {<mat-error>Requis</mat-error>}</mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Date de facture</mat-label><input matInput type="date" formControlName="invoiceDate" /></mat-form-field>
-          <mat-form-field appearance="outline"><mat-label>Échéance</mat-label><input matInput type="date" formControlName="dueDate" /></mat-form-field></div></div>
-        <div class="card sec"><h3>Lignes</h3><app-lines-editor [array]="lines" [opts]="{ price: true, discount: true, vat: true, priceLabel: 'Prix facturé HT' }" /></div>
+          <mat-form-field appearance="outline"><mat-label>Échéance</mat-label><input matInput type="date" formControlName="dueDate" /><mat-hint>Vide : délai du fournisseur</mat-hint></mat-form-field>
+          <app-classification [supplierId]="supplierId()" [(type)]="purchaseType" [(dossier)]="dossierId" />
+          <mat-form-field appearance="outline"><mat-label>Devise</mat-label><mat-select formControlName="currency">@for (c of ref.currencyCodes(); track c) {<mat-option [value]="c">{{ c }}</mat-option>}</mat-select></mat-form-field>
+          @if (foreign()) {<mat-form-field appearance="outline"><mat-label>Taux comptable de la facture</mat-label><input matInput appDecimal formControlName="exchangeRate" /><mat-hint>1 {{ currency() }} = … {{ ref.baseCurrency() }} (selon votre comptable)</mat-hint></mat-form-field>}</div></div>
+        <div class="card sec"><h3>Lignes</h3><app-lines-editor [array]="lines" [opts]="lineOpts()" /></div>
+        <div class="card sec"><h3>Échéances multiples <small class="muted">(facultatif)</small></h3>
+          <div formArrayName="schedule">@for (s of schedule.controls; track s; let i = $index) {<div class="row" [formGroupName]="i"><mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Date d’échéance</mat-label><input matInput type="date" formControlName="dueDate" /></mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>% du total</mat-label><input matInput appDecimal formControlName="percent" /></mat-form-field><button mat-icon-button type="button" (click)="schedule.removeAt(i)" aria-label="Retirer l’échéance"><app-icon name="delete" /></button></div>}</div>
+          <button mat-stroked-button type="button" (click)="addInstallment()"><app-icon name="add" />Ajouter une échéance</button></div>
         <div class="card sec"><mat-form-field appearance="outline" style="width:100%"><mat-label>Notes</mat-label><textarea matInput rows="2" formControlName="notes"></textarea></mat-form-field></div>
         <div class="toolbar-row"><span class="spacer"></span><a mat-button routerLink="/purchase-invoices">Annuler</a><button mat-flat-button color="primary" [disabled]="saving()">Enregistrer</button></div>
       </form>}</div>`,
-  styles: `.sec{margin-bottom:16px}h3{margin:0 0 12px;font-size:16px}.err{color:var(--danger);margin-bottom:16px}`,
+  styles: `.sec{margin-bottom:16px}h3{margin:0 0 12px;font-size:16px}.err{color:var(--danger);margin-bottom:16px}.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:8px}`,
 })
 export class PurchaseInvoiceForm {
   id = input<string>(); orderId = input<string | undefined>(undefined, { alias: 'orderId' });
-  private api = inject(Api); private fb = inject(FormBuilder); private router = inject(Router); private toast = inject(ToastService); private ref = inject(ReferenceDataService);
-  supplierId = signal(''); supplierInit = signal<{ id: string; name: string } | null>(null); lines: FormArray<LineGroup> = this.fb.array<LineGroup>([]); poId = '';
-  form = this.fb.nonNullable.group({ supplierInvoiceNumber: ['', Validators.required], invoiceDate: [today()], dueDate: [''], notes: [''], lines: this.lines });
-  loading = signal(false); saving = signal(false); error = signal('');
+  private api = inject(Api); private fb = inject(FormBuilder); private router = inject(Router); private toast = inject(ToastService); ref = inject(ReferenceDataService);
+  supplierId = signal(''); supplierInit = signal<{ id: string; name: string } | null>(null); lines: FormArray<LineGroup> = this.fb.array<LineGroup>([]); poId = ''; fixedSupplier = signal(false);
+  classification = viewChild(ClassificationFields); purchaseType = signal<PurchaseType>(''); dossierId = signal(''); private query = inject(ActivatedRoute).snapshot.queryParamMap;
+  schedule = this.fb.array<ReturnType<PurchaseInvoiceForm['installment']>>([]);
+  form = this.fb.nonNullable.group({ supplierInvoiceNumber: ['', Validators.required], invoiceDate: [today()], dueDate: [''], currency: [''], exchangeRate: [null as number | null], notes: [''], lines: this.lines, schedule: this.schedule });
+  private currencyValue = toSignal(this.form.controls.currency.valueChanges, { initialValue: '' });
+  currency = computed(() => this.currencyValue() || this.ref.baseCurrency()); foreign = computed(() => this.ref.isForeign(this.currency()));
+  /** Réceptions couvertes par chaque ligne : la liaison suit la ligne même si on la déplace. */
+  private sources = new Map<LineGroup, Source[]>(); private numbers = new Map<string, string>();
+  private note = (g: LineGroup) => { const s = this.sources.get(g); return s?.length ? `Réceptions : ${s.map((x) => `${this.numbers.get(x.receiptId) ?? 'REC'} × ${String(x.quantity).replace('.', ',')}`).join(', ')}` : null; };
+  lineOpts = computed<LineOpts>(() => ({ price: true, discount: true, vat: true, freeLine: true, note: this.note, priceLabel: this.foreign() ? `Prix facturé HT (${this.currency()})` : 'Prix facturé HT', ...(this.foreign() && { currency: this.currency(), priceDecimals: this.ref.decimalsOf(this.currency()) }) }));
+  loading = signal(false); saving = signal(false); error = signal(''); private key = crypto.randomUUID();
+  installment(s?: { dueDate?: string; percent?: number | null }) { return this.fb.nonNullable.group({ dueDate: [iso(s?.dueDate) || '', Validators.required], percent: [s?.percent ?? (null as number | null), Validators.required] }); }
+  addInstallment() { this.schedule.push(this.installment()); }
+  pickSupplier(id: string) {
+    this.supplierId.set(id); if (!id || this.id()) return;
+    this.api.get<SupplierDto>(`/suppliers/${id}`).subscribe({ next: (s) => this.form.controls.currency.setValue((s.isForeign && s.currency) || this.ref.baseCurrency()), error: () => undefined });
+  }
   ngOnInit() {
-    this.ref.load$().subscribe(); const id = this.id(); const oid = this.orderId();
-    const fill = (lines: any[], supplierId: string, poId: string, name?: string) => { this.supplierId.set(supplierId); if (name) this.supplierInit.set({ id: supplierId, name }); this.poId = poId ?? ''; lines.forEach((l) => this.lines.push(lineGroup(this.fb, { productId: l.productId ?? '', designation: l.designation, quantity: l.quantity, unitPrice: this.ref.fromMinor(l.unitPriceMinor), discountPct: l.discountPct ?? 0, vatCode: l.vatCode ?? l.vat?.code, orderLineId: l.orderLineId ?? '' }))); this.loading.set(false); };  
-    if (id) { this.loading.set(true); this.api.get(`/purchase-invoices/${id}`).subscribe({ next: (i) => { if (!i.editable) { this.router.navigate(['/purchase-invoices', id]); return; } this.form.patchValue({ supplierInvoiceNumber: i.supplierInvoiceNumber, invoiceDate: iso(i.invoiceDate), dueDate: iso(i.dueDate), notes: i.notes ?? '' }); fill(i.lines, i.supplierId, i.purchaseOrderId, i.supplier?.name); }, error: (e) => { this.toast.error(errorMessage(e)); this.router.navigate(['/purchase-invoices']); } }); }
-    else if (oid) { this.loading.set(true); this.api.get(`/purchase-invoices/from-order/${oid}`).subscribe({ next: (d) => { if (!d.lines.length) { this.toast.error('Rien à facturer : les quantités reçues sont déjà facturées.'); this.router.navigate(['/purchase-orders', oid]); return; } this.api.get(`/suppliers/${d.supplierId}`).subscribe((sp) => this.supplierInit.set({ id: sp.id, name: sp.name })); fill(d.lines, d.supplierId, oid); }, error: (e) => { this.toast.error(errorMessage(e)); this.router.navigate(['/purchase-orders']); } }); }
+    const id = this.id(); const oid = this.orderId(); const state = history.state as { draft?: any; receipts?: { id: string; number: string }[]; supplierName?: string };
+    this.ref.load$().subscribe(() => {
+      const fill = (d: any, name?: string) => {
+        this.supplierId.set(d.supplierId); if (name) this.supplierInit.set({ id: d.supplierId, name }); this.poId = d.purchaseOrderId ?? '';
+        if (d.purchaseType) this.purchaseType.set(d.purchaseType); if (d.importDossierId) this.dossierId.set(d.importDossierId);
+        const currency = d.currency ?? this.ref.baseCurrency(); this.form.controls.currency.setValue(currency);
+        for (const l of d.lines) {
+          const g = lineGroup(this.fb, { productId: l.productId ?? '', reference: l.reference ?? '', designation: l.designation, quantity: l.quantity, unitPrice: l.unitPriceMinor == null ? (null as unknown as number) : this.ref.fromMinor(l.unitPriceMinor, this.ref.decimalsOf(currency)), discountPct: l.discountPct ?? 0, vatCode: l.vatCode ?? l.vat?.code, orderLineId: l.orderLineId ?? '' });
+          if (l.receipts?.length) this.sources.set(g, l.receipts);
+          this.lines.push(g);
+        }
+        this.loading.set(false);
+      };
+      if (id) { this.loading.set(true); this.api.get(`/purchase-invoices/${id}`).subscribe({ next: (i) => {
+        if (!i.editable) { this.router.navigate(['/purchase-invoices', id]); return; }
+        this.form.patchValue({ supplierInvoiceNumber: i.supplierInvoiceNumber, invoiceDate: iso(i.invoiceDate), dueDate: iso(i.dueDate), notes: i.notes ?? '', exchangeRate: i.exchangeRate && i.exchangeRate !== 1 ? i.exchangeRate : null });
+        const total = i.totals.totalTtcMinor; if (i.schedule?.length > 1 && total) for (const s of i.schedule) this.schedule.push(this.installment({ dueDate: s.dueDate, percent: Math.round((s.amountMinor / total) * 10000) / 100 }));
+        for (const r of i.lines.flatMap((l: any) => l.receipts)) this.api.get(`/goods-receipts/${r.receiptId}`).subscribe((x) => this.numbers.set(r.receiptId, x.number));
+        fill(i, i.supplier?.name); }, error: (e) => { this.toast.error(errorMessage(e)); this.router.navigate(['/purchase-invoices']); } }); }
+      else if (state.draft) { this.fixedSupplier.set(true); for (const r of state.receipts ?? []) this.numbers.set(r.id, r.number); fill(state.draft, state.supplierName); }
+      else if (oid) { this.loading.set(true); this.fixedSupplier.set(true); this.api.get(`/purchase-invoices/from-order/${oid}`).subscribe({ next: (d) => {
+        if (!d.lines.length) { this.toast.error('Rien à facturer : toutes les quantités commandées sont facturées.'); this.router.navigate(['/purchase-orders', oid]); return; }
+        this.api.get(`/suppliers/${d.supplierId}`).subscribe((sp) => this.supplierInit.set({ id: sp.id, name: sp.name }));
+        for (const r of d.lines.flatMap((l: any) => l.receipts ?? [])) this.api.get(`/goods-receipts/${r.receiptId}`).subscribe((x) => this.numbers.set(r.receiptId, x.number));
+        fill(d); }, error: (e) => { this.toast.error(errorMessage(e)); this.router.navigate(['/purchase-orders']); } }); }
+      else {
+        this.form.controls.currency.setValue(this.ref.baseCurrency());
+        this.dossierId.set(this.query.get('importDossierId') ?? ''); const supplier = this.query.get('supplierId');
+        if (supplier) { this.pickSupplier(supplier); this.api.get(`/suppliers/${supplier}`).subscribe({ next: (s) => this.supplierInit.set({ id: s.id, name: s.name }), error: () => undefined }); }
+      }
+    });
   }
   save() {
     this.error.set(''); if (!this.supplierId()) { this.error.set('Sélectionnez un fournisseur.'); return; } if (this.form.controls.supplierInvoiceNumber.invalid) { this.form.markAllAsTouched(); return; } if (!this.lines.length || this.lines.invalid) { this.error.set('Ajoutez au moins une ligne valide.'); return; }
-    const v = this.form.getRawValue(); this.saving.set(true);
-    const body = { supplierId: this.supplierId(), ...(this.poId && { purchaseOrderId: this.poId }), supplierInvoiceNumber: v.supplierInvoiceNumber, invoiceDate: v.invoiceDate || undefined, dueDate: v.dueDate || undefined, notes: v.notes || undefined,
-      lines: this.lines.getRawValue().map((l) => ({ ...(l.productId && { productId: l.productId }), ...(l.orderLineId && { orderLineId: l.orderLineId }), designation: l.designation, quantity: Number(l.quantity), unitPriceMinor: this.ref.toMinor(Number(l.unitPrice)), discountPct: Number(l.discountPct) || 0, ...(l.vatCode && { vatCode: l.vatCode }) })) };
-    const id = this.id(); (id ? this.api.put(`/purchase-invoices/${id}`, body) : this.api.post('/purchase-invoices', body)).subscribe({ next: (i) => { this.toast.success('Facture d’achat enregistrée'); this.router.navigate(['/purchase-invoices', i.id]); }, error: (e) => { this.error.set(errorMessage(e)); this.saving.set(false); } });
+    if (this.schedule.length && (this.schedule.invalid || Math.abs(this.schedule.controls.reduce((t, g) => t + Number(g.controls.percent.value), 0) - 100) > 0.001)) { this.error.set('Échéances : dates requises et total de 100 %.'); return; }
+    const v = this.form.getRawValue(); this.saving.set(true); const dec = this.ref.decimalsOf(this.currency());
+    const body = { ...this.classification()?.body(), supplierId: this.supplierId(), ...(this.poId && { purchaseOrderId: this.poId }), supplierInvoiceNumber: v.supplierInvoiceNumber, invoiceDate: v.invoiceDate || undefined, dueDate: v.dueDate || undefined, notes: v.notes || undefined, currency: this.currency(), ...(this.foreign() && v.exchangeRate && { exchangeRate: v.exchangeRate }),
+      ...(this.schedule.length && { schedule: this.schedule.getRawValue().map((s) => ({ dueDate: s.dueDate, percent: Number(s.percent) })) }),
+      lines: this.lines.controls.map((g) => { const l = g.getRawValue(); let left = Number(l.quantity);
+        // Quantité réduite : les réceptions couvertes sont réduites d'autant, dans l'ordre
+        const receipts = (this.sources.get(g) ?? []).flatMap((s) => { const q = Math.min(s.quantity, left); left = Math.round((left - q) * 1000) / 1000; return q > 0 ? [{ ...s, quantity: q }] : []; });
+        return { ...(l.productId && { productId: l.productId }), ...(l.orderLineId && this.poId && { orderLineId: l.orderLineId }), designation: l.designation, quantity: Number(l.quantity), unitPriceMinor: this.ref.toMinor(Number(l.unitPrice), dec), discountPct: Number(l.discountPct) || 0, ...(l.vatCode && { vatCode: l.vatCode }), ...(receipts.length && { receipts }) }; }) };
+    const id = this.id(); (id ? this.api.put(`/purchase-invoices/${id}`, body) : this.api.postOnce('/purchase-invoices', body, this.key)).subscribe({ next: (i) => { this.toast.success('Facture d’achat enregistrée'); this.router.navigate(['/purchase-invoices', i.id]); }, error: (e) => { this.error.set(errorMessage(e)); this.saving.set(false); this.key = crypto.randomUUID(); } });
   }
 }

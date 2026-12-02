@@ -45,7 +45,7 @@ interface Op { key: string; icon: string; title: string; date: string; status: {
           <dl class="kv">
             <dt>Chiffre d’affaires (HT, net des avoirs)</dt><dd>{{ f.revenueHtMinor | money }}</dd>
             <dt>Total facturé (TTC)</dt><dd>{{ f.billedMinor | money }}</dd>
-            <dt>Total encaissé</dt><dd>{{ f.paidMinor | money }}</dd>
+            <dt>Total réglé sur factures</dt><dd>{{ f.paidMinor | money }}</dd>
             <dt>Solde restant</dt><dd [class.neg]="f.balanceMinor > 0"><strong>{{ f.balanceMinor | money }}</strong></dd>
             <dt>Plafond de crédit</dt><dd>{{ f.creditLimitMinor === null ? 'Illimité' : (f.creditLimitMinor | money) }}@if (f.creditExceeded) { <span class="chip danger">Dépassé</span>}</dd>
             @if (f.availableCreditMinor !== null) {<dt>Crédit disponible</dt><dd>{{ f.availableCreditMinor | money }}</dd>}
@@ -86,7 +86,7 @@ export class TabSummary {
     const docs: Op[] = this.s().recent.documents.map((d) => ({
       key: `${d.kind}:${d.id}`, icon: KIND_ICON[d.kind], title: `${KIND_LABEL[d.kind]} ${d.number ?? '(brouillon)'}`, date: d.date, status: txStatus(d), amount: d.payableMinor ?? d.totalTtcMinor, link: d.webPath.split('/').filter(Boolean).map((x, i) => (i === 0 ? `/${x}` : x)),
     }));
-    const pays: Op[] = this.s().recent.payments.map((p) => ({ key: `pay:${p.id}`, icon: 'payments', title: `Paiement ${p.invoiceNumber ?? ''} — ${METHOD_LABEL[p.method] ?? p.method}`.trim(), date: p.paidAt, status: null, amount: p.amountMinor, link: ['/invoices', p.invoiceId] }));
+    const pays: Op[] = this.s().recent.payments.map((p) => ({ key: `pay:${p.id}`, icon: 'payments', title: `Paiement ${p.invoiceNumber ?? p.number ?? ''} — ${METHOD_LABEL[p.method] ?? p.method}`.trim(), date: p.paidAt, status: null, amount: p.amountMinor, link: p.invoiceId ? ['/invoices', p.invoiceId] : ['/payments/customers', p.id] }));
     return [...docs, ...pays].sort((a, b) => +new Date(b.date) - +new Date(a.date)).slice(0, 8);
   });
 }

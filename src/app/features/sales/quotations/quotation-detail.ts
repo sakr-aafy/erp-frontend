@@ -1,4 +1,5 @@
 import { DatePipe } from '@angular/common';
+import { PdfButtons } from '../../../shared/components/pdf-buttons';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -29,7 +30,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 /** Fiche détaillée d'un devis : en-tête (client, dates, version, statut, montant TTC, actions) et cinq onglets. */
 @Component({
   selector: 'app-quotation-detail',
-  imports: [RelatedDocuments, QtyPipe, DatePipe, RouterLink, MatButtonModule, Icon, Skeleton, MoneyPipe, AddressBody, QuotationActivityTab, QuotationVersionsTab, QuotationDocumentsTab, QuotationCommentsTab],
+  imports: [PdfButtons, RelatedDocuments, QtyPipe, DatePipe, RouterLink, MatButtonModule, Icon, Skeleton, MoneyPipe, AddressBody, QuotationActivityTab, QuotationVersionsTab, QuotationDocumentsTab, QuotationCommentsTab],
   template: `
     <div class="page">
       <a class="back" routerLink="/quotations"><app-icon name="arrow_back" />Retour aux devis</a>
@@ -43,7 +44,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
           </div>
           <div class="amount"><span class="muted">Montant TTC</span><strong>{{ d()!.totals.totalTtcMinor | money }}</strong></div>
           <div class="acts">
-            <button mat-stroked-button type="button" (click)="actions.print(d()!)"><app-icon name="picture_as_pdf" />PDF / Imprimer</button>
+            <app-pdf-buttons [path]="'/quotations/' + d()!.id + '/pdf'" [name]="d()!.number + '.pdf'" />
             @for (a of list(); track a.key) {
               @if (a.key === 'edit') {<a mat-stroked-button [routerLink]="['edit']"><app-icon name="edit" />Modifier</a>}
               @else if (a.primary) {<button mat-flat-button color="primary" type="button" (click)="a.run()"><app-icon [name]="a.icon" />{{ a.label }}</button>}

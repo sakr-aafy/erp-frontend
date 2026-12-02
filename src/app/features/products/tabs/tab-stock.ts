@@ -68,7 +68,7 @@ import { StockRow, StockTab } from '../product.types';
             <button mat-flat-button color="primary" type="button" (click)="addSerials()" [disabled]="newSerials.invalid">Ajouter</button></div>}
           @if (!serials().length) {<p class="muted">Aucun numéro de série enregistré.</p>} @else {
             <div class="table-wrap"><table mat-table class="responsive" [dataSource]="serials()">
-              <ng-container matColumnDef="sn"><th mat-header-cell *matHeaderCellDef>Numéro de série</th><td mat-cell *matCellDef="let x" data-label="N° de série"><strong>{{ x.serialNumber }}</strong></td></ng-container>
+              <ng-container matColumnDef="sn"><th mat-header-cell *matHeaderCellDef>Numéro de série</th><td mat-cell *matCellDef="let x" data-label="N° de série"><a [routerLink]="['/machines', x.id]" title="Fiche de la machine"><strong>{{ x.serialNumber }}</strong></a></td></ng-container>
               <ng-container matColumnDef="wh"><th mat-header-cell *matHeaderCellDef>Entrepôt actuel</th><td mat-cell *matCellDef="let x" data-label="Entrepôt">{{ x.warehouse ?? '—' }}</td></ng-container>
               <ng-container matColumnDef="st"><th mat-header-cell *matHeaderCellDef>Statut</th><td mat-cell *matCellDef="let x" data-label="Statut"><span class="chip" [class.ok]="x.status === 'available'" [class.off]="x.status !== 'available'">{{ serialStatus[x.status] ?? x.status }}</span></td></ng-container>
               <ng-container matColumnDef="hist"><th mat-header-cell *matHeaderCellDef>Dernier mouvement</th><td mat-cell *matCellDef="let x" data-label="Mouvement">{{ x.soldOn ? (x.soldOn.number ?? x.soldOn.type) : '—' }}</td></ng-container>

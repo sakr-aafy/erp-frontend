@@ -19,5 +19,5 @@ export const TREASURY_ROUTES: Routes = [
   { path: '', loadComponent: () => import('./treasury').then((m) => m.TreasuryHome) },
   { path: 'movements', loadComponent: () => import('./treasury').then((m) => m.TreasuryMovements) },
   { path: 'reconciliation', ...guard('treasury:validate'), loadComponent: () => import('./treasury').then((m) => m.Reconciliation) },
-  { path: 'supplier-payments', loadComponent: () => import('./treasury').then((m) => m.SupplierPayments) }];
+  { path: 'supplier-payments', redirectTo: '/payments/suppliers' }];
 export const ACCOUNTING_ROUTES: Routes = [{ path: '', loadComponent: () => import('./accounting').then((m) => m.Accounting) }];

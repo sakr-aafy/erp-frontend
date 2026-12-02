@@ -25,7 +25,7 @@ import { GROUP_BY_OPTIONS, PERIOD_PRESETS, REASON_OPTIONS, ReportCol, ReportsSto
 interface Opt { value: string; label: string }
 interface ReportResult { key: string; title: string; description: string; columns: ReportCol[]; rows: Record<string, unknown>[]; total: number; page: number; limit: number; totals: Record<string, unknown> | null;
   kpis: { label: string; value: number | string; type?: string }[]; chart: { type: 'bar' | 'line'; valueType: string; series: { label: string; points: { label: string; value: number }[] }[] } | null; note: string | null; truncated: boolean; generatedAt: string; tookMs: number }
-const KEYS = ['preset', 'from', 'to', 'asOf', 'groupBy', 'customerId', 'supplierId', 'productId', 'categoryId', 'warehouseId', 'accountId', 'userId', 'status', 'currency', 'reason'] as const;
+const KEYS = ['preset', 'from', 'to', 'asOf', 'groupBy', 'customerId', 'supplierId', 'productId', 'categoryId', 'warehouseId', 'accountId', 'userId', 'status', 'currency', 'reason', 'importFileId', 'purchaseType'] as const;
 
 /** Page d'un rapport : filtres réellement connectés à l'API (état conservé dans l'URL), KPI, graphique, tableau paginé côté serveur, exports. */
 @Component({
@@ -46,6 +46,8 @@ const KEYS = ['preset', 'from', 'to', 'asOf', 'groupBy', 'customerId', 'supplier
       @if (has('customerId')) {<app-entity-filter kind="customer" label="Client" [value]="f().customerId" (changed)="set('customerId', $event)" />}
       @if (has('supplierId')) {<app-entity-filter kind="supplier" label="Fournisseur" [value]="f().supplierId" (changed)="set('supplierId', $event)" />}
       @if (has('productId')) {<app-entity-filter kind="product" label="Article" [value]="f().productId" (changed)="set('productId', $event)" />}
+      @if (has('purchaseType')) {<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Type d’achat</mat-label><mat-select [ngModel]="f().purchaseType" (ngModelChange)="set('purchaseType', $event)"><mat-option value="">Tous</mat-option><mat-option value="local">Local — Tunisie</mat-option><mat-option value="import">Import — Étranger</mat-option></mat-select></mat-form-field>}
+      @if (has('importFileId') && dossiers().length) {<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Dossier d’importation</mat-label><mat-select [ngModel]="f().importFileId" (ngModelChange)="set('importFileId', $event)"><mat-option value="">Tous</mat-option>@for (o of dossiers(); track o.value) {<mat-option [value]="o.value">{{ o.label }}</mat-option>}</mat-select></mat-form-field>}
       @if (has('categoryId') && categories().length) {<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Catégorie</mat-label><mat-select [ngModel]="f().categoryId" (ngModelChange)="set('categoryId', $event)"><mat-option value="">Toutes</mat-option>@for (o of categories(); track o.value) {<mat-option [value]="o.value">{{ o.label }}</mat-option>}</mat-select></mat-form-field>}
       @if (has('warehouseId') && warehouses().length) {<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Magasin</mat-label><mat-select [ngModel]="f().warehouseId" (ngModelChange)="set('warehouseId', $event)"><mat-option value="">Tous</mat-option>@for (o of warehouses(); track o.value) {<mat-option [value]="o.value">{{ o.label }}</mat-option>}</mat-select></mat-form-field>}
       @if (has('accountId') && accounts().length) {<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Compte</mat-label><mat-select [ngModel]="f().accountId" (ngModelChange)="set('accountId', $event)"><mat-option value="">Tous</mat-option>@for (o of accounts(); track o.value) {<mat-option [value]="o.value">{{ o.label }}</mat-option>}</mat-select></mat-form-field>}
@@ -76,7 +78,7 @@ const KEYS = ['preset', 'from', 'to', 'asOf', 'groupBy', 'customerId', 'supplier
       <p class="muted meta">Calculé le {{ r.generatedAt | date: 'dd/MM/yyyy HH:mm:ss' }} en {{ r.tookMs }} ms · {{ num0(r.total) }} ligne(s)</p>
     }} @else if (catalogLoaded()) {<div class="card"><app-empty-state icon="shield" message="Rapport introuvable ou non autorisé avec vos permissions." /></div>}
   </div>`,
-  styles: `.filters{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px}.filters mat-form-field,.filters app-entity-filter{width:200px}.filters app-entity-filter{display:block}
+  styles: `.mat-mdc-cell.r{white-space:nowrap}.filters{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px}.filters mat-form-field,.filters app-entity-filter{width:200px}.filters app-entity-filter{display:block}
     tfoot td{font-weight:600;background:var(--surface-2);border-top:1px solid var(--border-strong);padding:10px 12px}.note{display:flex;gap:6px;align-items:center;margin:12px 0 0;font-size:13px}.meta{font-size:12px;margin:8px 0 0}
     @media (max-width:720px){.filters mat-form-field,.filters app-entity-filter{width:100%}}`,
 })
@@ -87,7 +89,7 @@ export class ReportView {
   meta = computed(() => this.store.find(this.key())); catalogLoaded = computed(() => this.store.catalog() !== null);
   f = signal<Record<(typeof KEYS)[number], string>>(Object.fromEntries(KEYS.map((k) => [k, ''])) as never);
   res = signal<ReportResult | null>(null); loading = signal(false); error = signal(''); page = signal(1); limit = signal(50);
-  categories = signal<Opt[]>([]); warehouses = signal<Opt[]>([]); accounts = signal<Opt[]>([]); users = signal<Opt[]>([]);
+  categories = signal<Opt[]>([]); dossiers = signal<Opt[]>([]); warehouses = signal<Opt[]>([]); accounts = signal<Opt[]>([]); users = signal<Opt[]>([]);
   currencies = computed<Opt[]>(() => (this.ref.data()?.currencies ?? []).filter((c) => c.code !== this.ref.data()?.baseCurrency).map((c) => ({ value: c.code, label: c.code })));
   has = (k: string) => !!this.meta()?.filters.includes(k);
   activeFilters = computed(() => KEYS.some((k) => k !== 'preset' && k !== 'groupBy' && !!this.f()[k]) && true);
@@ -111,6 +113,7 @@ export class ReportView {
   }
   private loadOptions(filters: string[]) {
     const opt = <T>(path: string, map: (r: T) => Opt, set: (o: Opt[]) => void) => this.api.get(path).pipe(catchError(() => of([]))).subscribe((r) => set(((Array.isArray(r) ? r : r.items) as T[]).map(map)));
+    if (filters.includes('importFileId')) opt<{ id: string; number: string }>('/imports?limit=100', (d) => ({ value: d.id, label: d.number }), (o) => this.dossiers.set(o));
     if (filters.includes('categoryId')) opt<{ id: string; name: string }>('/product-categories', (c) => ({ value: c.id, label: c.name }), (o) => this.categories.set(o));
     if (filters.includes('warehouseId')) opt<{ id: string; code: string; name: string }>('/warehouses', (w) => ({ value: w.id, label: `${w.code} — ${w.name}` }), (o) => this.warehouses.set(o));
     if (filters.includes('accountId')) opt<{ id: string; code: string; name: string }>('/treasury/accounts', (a) => ({ value: a.id, label: `${a.code} — ${a.name}` }), (o) => this.accounts.set(o));
@@ -131,7 +134,7 @@ export class ReportView {
   private num = (v: number, max = 3) => v.toLocaleString('fr-FR', { maximumFractionDigits: max });
   cell(c: ReportCol, v: unknown): string {
     if (v === null || v === undefined || v === '') return '—';
-    switch (c.type) { case 'money': return this.ref.format(Number(v)); case 'qty': return this.num(Number(v)); case 'int': return this.num(Number(v), 0); case 'pct': return `${this.num(Number(v), 1)} %`;
+    switch (c.type) { case 'money': return this.ref.format(Number(v)); case 'qty': return this.num(Number(v)); case 'int': return this.num(Number(v), 0); case 'pct': return `${this.num(Number(v), Math.abs(Number(v) * 10 - Math.round(Number(v) * 10)) > 1e-9 ? 2 : 1)} %`;
       case 'date': return new Date(String(v)).toLocaleDateString('fr-FR', { timeZone: 'UTC' }); default: return String(v); }
   }
   kpi(k: { value: number | string; type?: string }): string { return this.cell({ key: '', label: '', type: k.type as never }, k.value); }

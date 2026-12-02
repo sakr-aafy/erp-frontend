@@ -66,7 +66,7 @@ export interface QuotationActivity {
   line: { reference: string | null; designation: string | null; position: number | null } | null; valueType: 'money' | 'percent' | 'number' | 'text' | 'date' | null; oldValue: unknown; newValue: unknown;
   related: { type: string; id: string; number: string | null } | null;
 }
-export interface PaymentDto { id: string; invoiceId: string; amountMinor: number; method: string; paidAt: string; reference: string | null; note: string | null; status: string; cancelReason: string | null }
+export interface PaymentDto { id: string; number: string | null; invoiceId: string; amountMinor: number; /** Part de l’encaissement affectée à la facture consultée. */ invoiceAmountMinor?: number; method: string; paidAt: string; reference: string | null; note: string | null; status: string; cancelReason: string | null; pending?: boolean; cheque?: { number: string; statusLabel: string } | null }
 export interface CalcPreview { lines: { netHtMinor: number; vat: { code: string; regime: string; ratePct: number } }[]; totals: DocTotals; withholding: { code: string; ratePct: number; base: string; amountMinor: number } | null; stamp: { code: string; amountMinor: number } | null }
 export interface SourceLine { sourceLineId: string; productId: string | null; reference: string | null; designation: string; unit: string | null; kind: string; hasSerial: boolean; quantity: number; deliveredQty: number; remainingQty: number; draftQty: number; stock: { warehouseId: string; qty: number }[] | null }
 export interface SourceLines { sourceNumber: string | null; customerId: string; deliveryAddress?: AddressSnapshot | null; fullyDelivered: number; warehouses: WarehouseOption[]; lines: SourceLine[] }

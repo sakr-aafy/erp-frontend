@@ -4,17 +4,17 @@ import { RouterLink } from '@angular/router';
 import { Icon } from '../../../shared/components/icon';
 import { PhoneLink } from '../../../shared/components/phone-link';
 import { EmptyState } from '../../../shared/components/empty-state';
-import { MoneyPipe } from '../../../shared/pipes/money.pipe';
+import { AmountPipe, MoneyPipe } from '../../../shared/pipes/money.pipe';
 import { METHOD_LABEL } from '../../customers/customer.labels';
 import { TX_ICON, TX_LABEL, supplierTxStatus } from '../supplier.labels';
 import { SupplierSummary } from '../supplier.types';
 
-interface Op { key: string; icon: string; title: string; date: string; status: { label: string; chip: string } | null; amount: number | null; link: unknown[] }
+interface Op { key: string; icon: string; title: string; date: string; status: { label: string; chip: string } | null; amount: number | null; currency?: string | null; link: unknown[] }
 
 /** Onglet Résumé : coordonnées principales, situation commerciale et financière, dernières opérations réelles (achats, réceptions, factures, importations, règlements). */
 @Component({
   selector: 'app-tab-summary',
-  imports: [RouterLink, DatePipe, Icon, EmptyState, MoneyPipe, PhoneLink],
+  imports: [RouterLink, DatePipe, Icon, EmptyState, MoneyPipe, AmountPipe, PhoneLink],
   template: `
     <h2 class="h">Vue d’ensemble</h2>
     <div class="cols">
@@ -60,7 +60,7 @@ interface Op { key: string; icon: string; title: string; date: string; status: {
         <ul class="ops">@for (o of ops(); track o.key) {
           <li><span class="oi"><app-icon [name]="o.icon" /></span>
             <div class="ot">@if (o.link.length) {<a [routerLink]="o.link"><strong>{{ o.title }}</strong></a>} @else {<a [routerLink]="[]" [queryParams]="{ tab: 'payments' }"><strong>{{ o.title }}</strong></a>}<span class="muted">{{ o.date | date: 'dd/MM/yyyy' : 'UTC' }}@if (o.status) { · <span class="chip {{ o.status.chip }}">{{ o.status.label }}</span>}</span></div>
-            @if (o.amount !== null) {<strong class="amt">{{ o.amount | money }}</strong>}</li>}</ul>
+            @if (o.amount !== null) {<strong class="amt">{{ o.amount | amount: o.currency }}</strong>}</li>}</ul>
       } @else {<app-empty-state icon="receipt_long" message="Aucune opération pour ce fournisseur." />}
     </section>`,
   styles: `.h{margin:0 0 14px;font-size:16px;font-weight:600}h3{margin:0 0 12px;font-size:15px;font-weight:600}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
@@ -83,8 +83,8 @@ export class TabSummary {
   hasContact = computed(() => !!(this.c().phone || this.c().email || this.address() || this.c().contacts.length || this.c().website));
   ops = computed<Op[]>(() => {
     const link = (p: string) => p.split('/').filter(Boolean).map((x, i) => (i === 0 ? `/${x}` : x));
-    const docs: Op[] = this.s().recent.documents.map((d) => ({ key: `${d.kind}:${d.id}`, icon: TX_ICON[d.kind], title: `${TX_LABEL[d.kind]} ${d.number ?? '(brouillon)'}`, date: d.date, status: supplierTxStatus(d), amount: d.totalTtcMinor ?? d.totalHtMinor, link: link(d.webPath) }));
-    const pays: Op[] = this.s().recent.payments.map((p) => ({ key: `pay:${p.id}`, icon: 'payments', title: `Règlement ${p.number} — ${METHOD_LABEL[p.method] ?? p.method}`, date: p.paidAt, status: null, amount: p.amountMinor, link: [] }));
+    const docs: Op[] = this.s().recent.documents.map((d) => ({ key: `${d.kind}:${d.id}`, icon: TX_ICON[d.kind], title: `${TX_LABEL[d.kind]} ${d.number ?? '(brouillon)'}`, date: d.date, status: supplierTxStatus(d), amount: d.totalTtcMinor ?? d.totalHtMinor, currency: d.kind === 'import_file' ? null : d.currency, link: link(d.webPath) }));
+    const pays: Op[] = this.s().recent.payments.map((p) => ({ key: `pay:${p.id}`, icon: 'payments', title: `Règlement ${p.number} — ${METHOD_LABEL[p.method] ?? p.method}`, date: p.paidAt, status: null, amount: p.foreignAmountMinor, currency: p.currency, link: [] }));
     return [...docs, ...pays].sort((a, b) => +new Date(b.date) - +new Date(a.date)).slice(0, 8);
   });
 }

@@ -39,7 +39,7 @@ export class Shell {
   /** Menu filtré selon les permissions (le serveur reste l'autorité). */
   groups = computed<NavGroup[]>(() => {
     const u = this.auth.user();
-    return NAV.map((g) => ({ ...g, items: g.items.filter((i) => (i.platformAdmin ? !!u?.isPlatformAdmin : !i.permission || this.auth.has(i.permission))) })).filter((g) => g.items.length);
+    return NAV.map((g) => ({ ...g, items: g.items.filter((i) => (i.platformAdmin ? !!u?.isPlatformAdmin : i.anyPermission ? i.anyPermission.some((p) => this.auth.has(p)) : !i.permission || this.auth.has(i.permission))) })).filter((g) => g.items.length);
   });
   private parsed = computed(() => { const u = new URL(this.url(), 'http://x'); return { path: u.pathname.replace(/\/$/, '') || '/', type: u.searchParams.get('type') ?? '' }; });
   /** Entrée la plus spécifique correspondant à l'URL (évite que « Stock » soit actif sur « Mouvements »). */

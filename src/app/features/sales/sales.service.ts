@@ -53,7 +53,7 @@ export class SalesService {
   /** Facture validée : corrige les seules coordonnées imprimées du client. */
   correctCustomer(invoiceId: string, body: object) { return this.http.put<SalesDoc>(`${this.api}/invoices/${invoiceId}/customer-details`, body); }
   payments(invoiceId: string) { return this.http.get<Page<PaymentDto>>(`${this.api}/invoices/${invoiceId}/payments`); }
-  recordPayment(invoiceId: string, body: object) { return this.http.post<{ payment: PaymentDto; invoice: SalesDoc }>(`${this.api}/invoices/${invoiceId}/payments`, body); }
+  recordPayment(invoiceId: string, body: object, key: string) { return this.http.post<{ payment: PaymentDto; invoice: SalesDoc }>(`${this.api}/invoices/${invoiceId}/payments`, body, { headers: { 'Idempotency-Key': key } }); }
   cancelPayment(id: string, reason: string) { return this.http.post<PaymentDto>(`${this.api}/invoices/payments/${id}/cancel`, { reason }); }
   creditNote(invoiceId: string, body: { reason: string; effect: CreditEffect; lines?: { sourceLineId: string; quantity: number }[] }) { return this.http.post<SalesDoc>(`${this.api}/invoices/${invoiceId}/credit-note`, body); }
   customer(id: string) { return this.http.get<Customer2>(`${this.api}/customers/${id}`); }

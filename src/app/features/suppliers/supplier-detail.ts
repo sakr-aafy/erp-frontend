@@ -46,6 +46,7 @@ type TabKey = 'summary' | 'info' | 'contacts' | 'addresses' | 'transactions' | '
             <mat-menu #menu="matMenu" xPosition="before">
               <button mat-menu-item type="button" (click)="actions.print(c()!)"><app-icon name="print" />Imprimer la fiche</button>
               @if (order(); as o) {<a mat-menu-item [routerLink]="o.link" [queryParams]="{ supplierId: c()!.id }"><app-icon [name]="o.icon" />{{ o.label }}</a>}
+              @if (foreignOrder(); as o) {<a mat-menu-item [routerLink]="o.link" [queryParams]="{ supplierId: c()!.id }"><app-icon [name]="o.icon" />{{ o.label }}</a>}
               @for (a of statusActions(); track a.target) {<button mat-menu-item type="button" [class.danger]="a.danger" (click)="changeStatus(a)"><app-icon [name]="a.icon" />{{ a.label }}</button>}
               @if (canDelete()) {<button mat-menu-item type="button" class="danger" (click)="remove()"><app-icon name="delete" />Supprimer</button>}
             </mat-menu>
@@ -105,6 +106,7 @@ export class SupplierDetail {
   canEdit = computed(() => this.auth.has('suppliers:update') && this.c()?.status !== 'archived');
   canDelete = computed(() => this.auth.has('suppliers:delete'));
   order = computed(() => { const c = this.c(); return c ? this.actions.newOrder(c) : null; });
+  foreignOrder = computed(() => { const c = this.c(); return c ? this.actions.foreignOrder(c) : null; });
   statusActions = computed(() => { const c = this.c(); return c ? this.actions.statusActions(c) : []; });
   /** Onglets visibles : un onglet financier n'apparaît que si l'utilisateur a la permission du module concerné (le serveur la revérifie). */
   tabs = computed(() => {

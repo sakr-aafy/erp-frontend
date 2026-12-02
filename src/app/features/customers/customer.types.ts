@@ -6,11 +6,11 @@ export interface TxRow {
   status: string; paymentStatus: string | null; pdfPath: string; webPath: string;
 }
 export interface Finance {
-  revenueHtMinor: number; revenueTtcMinor: number; billedMinor: number; creditNotesMinor: number; paidMinor: number; paymentsCount: number; balanceMinor: number; computedBalanceMinor: number; consistent: boolean;
+  revenueHtMinor: number; revenueTtcMinor: number; billedMinor: number; creditNotesMinor: number; paidMinor: number; receivedMinor: number; availableMinor: number; paymentsCount: number; balanceMinor: number; computedBalanceMinor: number; consistent: boolean;
   unpaidMinor: number; unpaidCount: number; overdueMinor: number; overdueInvoices: number; excessMinor: number; creditLimitMinor: number | null; availableCreditMinor: number | null; creditExceeded: boolean;
   lastSaleDate: string | null; lastInvoiceNumber: string | null; invoiceCount: number;
 }
-export interface PaymentRow { id: string; invoiceId: string; invoiceNumber: string | null; amountMinor: number; method: string; paidAt: string; reference: string | null; status: string; account: string | null; cancelledAt?: string | null }
+export interface PaymentRow { id: string; number: string | null; invoiceId: string | null; invoiceNumber: string | null; invoices: { id: string; number: string | null; amountMinor: number }[]; amountMinor: number; allocatedMinor: number; availableMinor: number; method: string; paidAt: string; reference: string | null; status: string; chequeStatus: string | null; account: string | null; cancelledAt?: string | null }
 export interface CustomerSummary { customer: Customer2; finance: Finance | null; recent: { documents: TxRow[]; payments: PaymentRow[] }; allowedKinds: DocKind[] }
 export interface Paged<T> { items: T[]; total: number; page: number; limit: number }
 export interface UnpaidInvoice { id: string; number: string | null; issueDate: string; totalMinor: number; paidMinor: number; creditedMinor: number; remainingMinor: number; paymentStatus: string; nextDueDate: string | null; overdue: boolean }

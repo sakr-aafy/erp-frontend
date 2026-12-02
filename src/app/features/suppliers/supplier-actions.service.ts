@@ -26,6 +26,12 @@ export class SupplierActions {
     return this.auth.has('purchases:create') ? { label: 'Nouvelle commande d’achat', link: ['/purchase-orders', 'new'], icon: 'shopping_cart' } : null;
   }
 
+  /** Fournisseur étranger : la commande d'achat en devise est proposée en plus du dossier d'importation. */
+  foreignOrder(s: SupplierDto): NewOrderAction | null {
+    if (s.status !== 'active' || !s.canOrder || !s.isForeign || !this.auth.has('purchases:create')) return null;
+    return { label: 'Nouvelle commande d’achat', link: ['/purchase-orders', 'new'], icon: 'shopping_cart' };
+  }
+
   /** Transitions proposées selon le statut courant (un fournisseur archivé ne peut être que réactivé). */
   statusActions(s: SupplierDto): SupplierStatusAction[] {
     if (!this.auth.has('suppliers:update')) return [];

@@ -22,9 +22,15 @@ export const routes: Routes = [
       { path: 'purchase-orders', canActivate: [permissionGuard], data: { permission: 'purchases:view' }, loadChildren: () => import('./features/logistics/logistics.routes').then((m) => m.ORDER_ROUTES) },
       { path: 'goods-receipts', canActivate: [permissionGuard], data: { permission: 'purchases:view' }, loadChildren: () => import('./features/logistics/logistics.routes').then((m) => m.RECEIPT_ROUTES) },
       { path: 'purchase-invoices', canActivate: [permissionGuard], data: { permission: 'purchases:view' }, loadChildren: () => import('./features/logistics/logistics.routes').then((m) => m.PINV_ROUTES) },
+      { path: 'payments', loadChildren: () => import('./features/payments/payments.routes').then((m) => m.PAYMENT_ROUTES) },
+      // Anciennes adresses : mêmes écrans et mêmes données, dans le module Paiement
+      { path: 'purchase-payments', redirectTo: '/payments/suppliers' },
       { path: 'stock', canActivate: [permissionGuard], data: { permission: 'inventory:view' }, loadChildren: () => import('./features/logistics/logistics.routes').then((m) => m.STOCK_ROUTES) },
       { path: 'stock-transfers', canActivate: [permissionGuard], data: { permission: 'inventory:view' }, loadChildren: () => import('./features/logistics/logistics.routes').then((m) => m.TRANSFER_ROUTES) },
       { path: 'inventories', canActivate: [permissionGuard], data: { permission: 'inventory:view' }, loadChildren: () => import('./features/logistics/logistics.routes').then((m) => m.INVENTORY_ROUTES) },
+      { path: 'machines', canActivate: [permissionGuard], data: { permission: 'inventory:view' }, children: [
+        { path: '', loadComponent: () => import('./features/machines/machine-list').then((m) => m.MachineList) },
+        { path: ':id', loadComponent: () => import('./features/machines/machine-detail').then((m) => m.MachineDetail) } ] },
       { path: 'imports', canActivate: [permissionGuard], data: { permission: 'imports:view' }, loadChildren: () => import('./features/logistics/logistics.routes').then((m) => m.IMPORT_ROUTES) },
       { path: 'expenses', canActivate: [permissionGuard], data: { permission: 'expenses:view' }, loadChildren: () => import('./features/finance/finance.routes').then((m) => m.EXPENSE_ROUTES) },
       { path: 'treasury', canActivate: [permissionGuard], data: { permission: 'treasury:view' }, loadChildren: () => import('./features/finance/finance.routes').then((m) => m.TREASURY_ROUTES) },

@@ -1,4 +1,6 @@
-export interface NavItem { label: string; icon: string; route: string; permission?: string; platformAdmin?: boolean; query?: Record<string, string> }
+import { PAYMENT_ENTRIES } from '../../features/payments/payments.entries';
+
+export interface NavItem { label: string; icon: string; route: string; permission?: string; /** Un de ces droits suffit. */ anyPermission?: string[]; platformAdmin?: boolean; query?: Record<string, string> }
 export interface NavGroup { title: string; icon: string; items: NavItem[]; /** Groupe sans titre déroulant (entrée de premier niveau). */ flat?: boolean }
 
 /**
@@ -26,16 +28,27 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    title: 'Achats', icon: 'shopping_cart',
+    items: [
+      { label: 'Commandes fournisseurs', icon: 'shopping_cart', route: '/purchase-orders', permission: 'purchases:view' },
+      { label: 'Factures d’achat', icon: 'receipt_long', route: '/purchase-invoices', permission: 'purchases:view' },
+      { label: 'Réceptions', icon: 'move_to_inbox', route: '/goods-receipts', permission: 'purchases:view' },
+      { label: 'Importations', icon: 'flight_land', route: '/imports', permission: 'imports:view' },
+    ],
+  },
+  {
+    // Module central : paiements, encaissements, dépenses directes, virements, comptes et historique
+    title: 'Paiement', icon: 'payments',
+    items: PAYMENT_ENTRIES.map((e) => ({ label: e.label, icon: e.icon, route: `/payments/${e.path}`, ...(e.permission && { permission: e.permission }), ...(e.anyPermission && { anyPermission: e.anyPermission }) })),
+  },
+  {
     title: 'Logistique', icon: 'inventory',
     items: [
-      { label: 'Achats', icon: 'shopping_cart', route: '/purchase-orders', permission: 'purchases:view' },
-      { label: 'Réceptions', icon: 'move_to_inbox', route: '/goods-receipts', permission: 'purchases:view' },
-      { label: 'Factures d’achat', icon: 'receipt_long', route: '/purchase-invoices', permission: 'purchases:view' },
       { label: 'Stock / Magasins', icon: 'inventory', route: '/stock', permission: 'inventory:view' },
       { label: 'Mouvements', icon: 'swap_vert', route: '/stock/movements', permission: 'inventory:view' },
+      { label: 'Machines', icon: 'precision_manufacturing', route: '/machines', permission: 'inventory:view' },
       { label: 'Transferts', icon: 'sync_alt', route: '/stock-transfers', permission: 'inventory:view' },
       { label: 'Inventaires', icon: 'fact_check', route: '/inventories', permission: 'inventory:view' },
-      { label: 'Importations', icon: 'flight_land', route: '/imports', permission: 'imports:view' },
       { label: 'Coût de revient', icon: 'calculate', route: '/costs', permission: 'costCalculation:view' },
     ],
   },
@@ -70,5 +83,5 @@ export const NAV: NavGroup[] = [
 /** Libellés des segments d'URL secondaires (fil d'Ariane). */
 export const SEGMENT_LABELS: Record<string, string> = {
   new: 'Nouveau', edit: 'Modifier', 'from-deliveries': 'Facturer des BL', movements: 'Mouvements', warehouses: 'Magasins', events: 'Événements', categories: 'Catégories', catalog: 'Catalogue', reconciliation: 'Rapprochement bancaire',
-  'supplier-payments': 'Règlements fournisseurs', 'sales-by-period': 'Ventes par période', rates: 'Taux de change', import: 'Import', 'change-password': 'Mot de passe',
+  'supplier-payments': 'Règlements fournisseurs', 'from-receipts': 'Facturer des réceptions', payments: 'Paiement', 'purchase-payments': 'Paiement fournisseur', machines: 'Machines', 'sales-by-period': 'Ventes par période', rates: 'Taux de change', import: 'Import', 'change-password': 'Mot de passe',
 };

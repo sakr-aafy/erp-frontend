@@ -20,7 +20,7 @@ import { PageHeader } from '../../shared/components/page-header';
 import { prompt } from '../../shared/components/prompt-dialog';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
 
-const REASONS: Record<string, string> = { goods_receipt: 'Réception', import_integration: 'Importation', manual_recalculation: 'Recalcul justifié', initial: 'Initial' };
+const REASONS: Record<string, string> = { goods_receipt: 'Réception', import_integration: 'Importation', manual_recalculation: 'Recalcul justifié', initial: 'Initial', invoice_adjustment: 'Régularisation sur facture', import_costing: 'Coût de revient d’importation' };
 
 /** Coût de revient : fiche article (CMP, décomposition, historique, recalcul justifié), simulation de marge, rapport de marges. */
 @Component({

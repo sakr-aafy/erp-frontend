@@ -25,7 +25,7 @@ interface Dash {
     unpaid: { count: number; dueMinor: number; overdueMinor: number }; receivablesMinor: number; topCustomers: { name: string; htMinor: number }[]; topProducts: { name: string; htMinor: number; qty: number }[] };
   margin?: { amount: Cmp; pct: number | null; note: string };
   purchases?: { purchasesHt: Cmp; purchasesTtc: Cmp; invoices: Cmp; payablesMinor: number; pendingOrders: number };
-  expenses?: { total: Cmp };
+  imports?: { openCount: number; openMinor: number; finalizedCount: number; finalizedMinor: number; pendingAdjustments: number }; expenses?: { total: Cmp };
   treasury?: { totalMinor: number; bankMinor: number; cashMinor: number; accounts: { id: string; name: string; type: string; balanceMinor: number }[] };
   stock?: { valueMinor: number; lowCount: number; outCount: number; alerts: { reference: string; name: string; qty: number; minStock: number; status: string }[] };
   activity?: { id: string; user: string | null; action: string; resource: string; at: string; success: boolean }[];
@@ -125,6 +125,9 @@ export class Dashboard {
     if (x.margin) k.push({ label: 'Marge estimée', value: f(x.margin.amount.current), icon: 'calculate', route: '/reports/sales-by-product', delta: x.margin.amount.deltaPct, hint: x.margin.pct === null ? undefined : `${x.margin.pct.toLocaleString('fr-FR')} % du CA couvert` });
     if (x.purchases) { k.push({ label: 'Achats HT', value: f(x.purchases.purchasesHt.current), icon: 'shopping_cart', route: '/reports/purchases-by-period', delta: x.purchases.purchasesHt.deltaPct });
       k.push({ label: 'Dettes fournisseurs', value: f(x.purchases.payablesMinor), icon: 'local_shipping', route: '/reports/payables-aging', hint: `${x.purchases.pendingOrders} commande(s) en attente` }); }
+    if (x.imports) { const m = x.imports;
+      k.push({ label: 'Importations en cours', value: String(m.openCount), icon: 'flight_land', route: '/imports', hint: `${f(m.openMinor)} de coût non définitif` });
+      k.push({ label: 'Coût de revient finalisé', value: f(m.finalizedMinor), icon: 'calculate', route: '/reports/import-dossiers', hint: m.pendingAdjustments ? `${m.pendingAdjustments} dossier(s) à régulariser` : `${m.finalizedCount} dossier(s)`, accent: m.pendingAdjustments > 0 }); }
     if (x.expenses) k.push({ label: 'Dépenses', value: f(x.expenses.total.current), icon: 'payments', route: '/reports/expenses-by-category', delta: x.expenses.total.deltaPct });
     if (x.treasury) k.push({ label: 'Trésorerie', value: f(x.treasury.totalMinor), icon: 'account_balance', route: '/treasury', hint: `Banques ${f(x.treasury.bankMinor)} · Caisses ${f(x.treasury.cashMinor)}` });
     if (x.stock) { k.push({ label: 'Valeur du stock', value: f(x.stock.valueMinor), icon: 'inventory', route: '/reports/stock-valuation' });

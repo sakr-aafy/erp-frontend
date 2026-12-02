@@ -24,6 +24,16 @@ export class ReferenceDataService {
   fromMinor(minor: number | null | undefined, decimals = this.decimals()): number { return (minor ?? 0) / 10 ** decimals; }
   /** Précision (décimales) d'une devise configurée. */
   decimalsOf(code: string): number { return this.data()?.currencies.find((c) => c.code === code)?.decimals ?? this.decimals(); }
+  readonly baseCurrency = computed(() => this.data()?.baseCurrency ?? '');
+  readonly currencyCodes = computed(() => { const d = this.data(); return d ? [...new Set([d.baseCurrency, ...d.currencies.map((c) => c.code)])] : []; });
+  isForeign(code: string | null | undefined): boolean { return !!code && !!this.baseCurrency() && code !== this.baseCurrency(); }
+  /** Montant dans sa devise : devise de base avec son symbole, autre devise avec son code et sa précision. */
+  formatIn(minor: number | null | undefined, code?: string | null): string {
+    if (minor == null) return '—';
+    if (!code || !this.isForeign(code)) return this.format(minor);
+    const d = this.decimalsOf(code);
+    return `${this.fromMinor(minor, d).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d })} ${code}`;
+  }
   format(minor: number | null | undefined): string {
     if (minor == null) return '—';
     return `${this.fromMinor(minor).toLocaleString('fr-FR', { minimumFractionDigits: this.decimals(), maximumFractionDigits: this.decimals() })} ${this.symbol()}`.trim();
