@@ -7,8 +7,6 @@ const URL_RE = /^https?:\/\/[^\s/$.?#].[^\s]*$/i;
 const PHONE_RE = /^\+?[\d\s().\-/]{6,25}$/;
 const optional = (re: RegExp, key: string) => (c: AbstractControl): ValidationErrors | null => (!c.value || re.test(String(c.value).trim()) ? null : { [key]: true });
 const freeTermsRequired = (c: AbstractControl): ValidationErrors | null => (c.parent?.get('paymentPreset')?.value === 'free' && !String(c.value ?? '').trim() ? { required: true } : null);
-/** Un fournisseur étranger est facturé dans une devise. */
-const currencyRequired = (c: AbstractControl): ValidationErrors | null => (c.parent?.get('isForeign')?.value && !c.value ? { required: true } : null);
 
 export function buildSupplierForm(fb: FormBuilder) {
   return fb.nonNullable.group({
@@ -16,7 +14,7 @@ export function buildSupplierForm(fb: FormBuilder) {
     address: fb.nonNullable.group({ street: ['', Validators.maxLength(200)], city: ['', Validators.maxLength(80)], postalCode: ['', Validators.maxLength(20)], country: ['Tunisie', Validators.maxLength(60)] }),
     phone: ['', optional(PHONE_RE, 'phone')], secondaryPhone: ['', optional(PHONE_RE, 'phone')], email: ['', Validators.email], website: ['', optional(URL_RE, 'url')],
     facebook: ['', optional(URL_RE, 'url')], linkedin: ['', optional(URL_RE, 'url')], instagram: ['', optional(URL_RE, 'url')], mapsUrl: ['', optional(URL_RE, 'url')],
-    isForeign: [false], currency: ['', currencyRequired], leadTimeDays: [null as number | null, [Validators.min(0), Validators.max(1000)]],
+    isForeign: [false], currency: ['', Validators.required], leadTimeDays: [null as number | null, [Validators.min(0), Validators.max(1000)]],
     paymentPreset: ['0'], paymentTermsText: ['', [Validators.maxLength(500), freeTermsRequired]], paymentTermsCustom: [false], paymentDelayDays: [0, [Validators.min(0), Validators.max(365)]], paymentMethod: [''],
     discountPct: [0, [Validators.min(0), Validators.max(100)]], blockThreshold: [null as number | null, Validators.min(0)], notes: ['', Validators.maxLength(1000)],
   });
@@ -68,7 +66,7 @@ export function supplierBody(form: SupplierForm, ref: ReferenceDataService, upda
     categoryId: v.categoryId || empty, name: v.name.trim(), tradeName: s(v.tradeName), taxId: s(v.taxId),
     address: { street: f(v.address.street), city: f(v.address.city), postalCode: f(v.address.postalCode), country: f(v.address.country) },
     phone: s(v.phone), secondaryPhone: s(v.secondaryPhone), email: s(v.email), website: s(v.website), social: { facebook: s(v.facebook), linkedin: s(v.linkedin), instagram: s(v.instagram) }, mapsUrl: s(v.mapsUrl),
-    isForeign: v.isForeign, currency: v.isForeign ? v.currency : empty, leadTimeDays: lead ?? empty,
+    isForeign: v.isForeign, currency: v.currency || undefined, leadTimeDays: lead ?? empty,
     paymentTerms: free ? v.paymentTermsText.trim() : termsText(v.paymentPreset, days), paymentTermsCustom: free && v.paymentTermsCustom, paymentDelayDays: days,
     paymentMethod: v.paymentMethod || empty, discountPct: Number(v.discountPct) || 0, notes: s(v.notes),
     ...(withAmounts && { blockThresholdMinor: threshold === null ? empty : ref.toMinor(threshold) }),

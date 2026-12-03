@@ -15,9 +15,9 @@ interface Option { id: string; number: string; flow: number; status: string }
 @Component({
   selector: 'app-classification',
   imports: [MatFormFieldModule, MatSelectModule],
-  template: `<mat-form-field appearance="outline"><mat-label>Type d’achat</mat-label><mat-select [value]="type()" (selectionChange)="pickType($event.value)">
+  template: `@if (showType()) {<mat-form-field appearance="outline"><mat-label>Type d’achat</mat-label><mat-select [value]="type()" (selectionChange)="pickType($event.value)">
       <mat-option value="">{{ foreign() === null ? 'Selon le fournisseur' : 'Selon le fournisseur (' + (foreign() ? 'import' : 'local') + ')' }}</mat-option>
-      <mat-option value="local">{{ labels['local'] }}</mat-option><mat-option value="import">{{ labels['import'] }}</mat-option></mat-select></mat-form-field>
+      <mat-option value="local">{{ labels['local'] }}</mat-option><mat-option value="import">{{ labels['import'] }}</mat-option></mat-select></mat-form-field>}
     @if (canSee && effective() === 'import' && (dossiers().length || dossier())) {<mat-form-field appearance="outline"><mat-label>Dossier d’importation</mat-label>
       <mat-select [value]="dossier()" (selectionChange)="pickDossier($event.value)"><mat-option value="">Aucun</mat-option>@for (d of dossiers(); track d.id) {<mat-option [value]="d.id">{{ d.number }}</mat-option>}</mat-select>
       <mat-hint>Le document entre dans le suivi et le coût de revient du dossier</mat-hint></mat-form-field>}`,
@@ -25,6 +25,8 @@ interface Option { id: string; number: string; flow: number; status: string }
 })
 export class ClassificationFields {
   supplierId = input('');
+  /** Faux : le type d'achat n'est pas saisi ; le serveur le reprend de la fiche fournisseur ou des documents. */
+  showType = input(true);
   type = model<PurchaseType>(''); dossier = model('');
   labels = PURCHASE_TYPE;
   private api = inject(Api); canSee = inject(AuthService).has('imports:view');

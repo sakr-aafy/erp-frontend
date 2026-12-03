@@ -37,7 +37,7 @@ type TabKey = 'summary' | 'info' | 'contacts' | 'addresses' | 'transactions' | '
           <span class="logo"><app-icon name="local_shipping" /></span>
           <div class="id">
             <div class="nm"><h1>{{ c()!.name }}</h1><span class="chip {{ chip[c()!.status] }}">{{ status[c()!.status] }}</span></div>
-            <div class="sub"><span class="code">{{ c()!.code ?? '—' }}</span><span>·</span><span class="cat">{{ c()!.categoryName ?? 'Non classé' }}</span>@if (c()!.isForeign) {<span>·</span><span>Étranger ({{ c()!.currency }})</span>}
+            <div class="sub"><span class="code">{{ c()!.code ?? '—' }}</span><span>·</span><span class="cat">{{ c()!.categoryName ?? 'Non classé' }}</span>@if (c()!.isForeign) {<span>·</span><span>Étranger</span>}<span>·</span><span>{{ c()!.currency ? 'Paiement en ' + c()!.currency : 'Devise de paiement non définie' }}</span>
               @if (place()) {<span>·</span><span>{{ place() }}</span>}</div>
           </div>
           <div class="acts">

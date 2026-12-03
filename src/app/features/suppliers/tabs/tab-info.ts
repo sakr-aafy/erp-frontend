@@ -36,7 +36,7 @@ import { SupplierService } from '../supplier.service';
           <dt>Statut</dt><dd><span class="chip {{ chip[c().status] }}">{{ status[c().status] }}</span>@if (c().statusReason) { <span class="muted">— {{ c().statusReason }}</span>}</dd>
           <dt>Créé le</dt><dd>{{ c().createdAt | date: 'dd/MM/yyyy' }}</dd></dl></section>
         <section class="card"><h3>Conditions d’achat</h3><dl>
-          <dt>Origine</dt><dd>{{ c().isForeign ? 'Étranger' : 'Local' }}</dd>@if (c().isForeign) {<dt>Devise habituelle</dt><dd>{{ c().currency }}</dd>}
+          <dt>Origine</dt><dd>{{ c().isForeign ? 'Étranger' : 'Local' }}</dd><dt>Devise de paiement</dt><dd class="pay-currency">{{ c().currency || 'Non définie — complétez la fiche' }}</dd>
           <dt>Délai de livraison habituel</dt><dd>{{ c().leadTimeDays === null ? '—' : c().leadTimeDays + ' jour(s)' }}</dd>
           <dt>Conditions de paiement</dt><dd><span class="pre">{{ v(c().paymentTerms) }}</span>@if (c().paymentTermsCustom) { <span class="chip warn">Personnalisées</span><br><span class="muted small">Aucune échéance n’en est déduite.</span>} @else if (c().paymentDelayDays) { <span class="muted">({{ c().paymentDelayDays }} j)</span>}</dd>
           <dt>Mode de règlement habituel</dt><dd>{{ c().paymentMethod ? method[c().paymentMethod!] : '—' }}</dd><dt>Remise habituelle</dt><dd>{{ c().discountPct }} %</dd>

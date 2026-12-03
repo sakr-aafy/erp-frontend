@@ -52,7 +52,7 @@ export class BillableReceiptsPage {
   ngOnInit() { this.ref.load$().subscribe(); this.load(this.route.snapshot.queryParamMap.get('receiptId')); }
   load(preselect?: string | null) {
     this.loading.set(true); this.picked.set(new Map());
-    this.api.get<{ items: Billable[] }>('/purchase-invoices/billable-receipts', { supplierId: this.supplierId() }).subscribe({
+    this.api.get<{ items: Billable[] }>('/purchase-invoices/billable-receipts', { supplierId: this.supplierId(), orderId: this.route.snapshot.queryParamMap.get('orderId') ?? '' }).subscribe({
       next: (r) => { this.lines.set(r.items); this.loading.set(false); if (preselect) for (const l of r.items.filter((x) => x.receiptId === preselect)) if (!this.locked(l)) this.toggle(l, true); },
       error: (e) => { this.toast.error(errorMessage(e)); this.loading.set(false); } });
   }

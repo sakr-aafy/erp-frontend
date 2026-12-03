@@ -74,13 +74,11 @@ import { SupplierService } from './supplier.service';
       <section class="card">
         <header><app-icon name="payments" /><h3>Conditions commerciales et financières</h3></header>
         <fieldset class="flags"><legend>Origine</legend>
-          <mat-slide-toggle formControlName="isForeign" (change)="c.currency.updateValueAndValidity()">Fournisseur étranger : <strong>{{ c.isForeign.value ? 'Oui' : 'Non (local)' }}</strong></mat-slide-toggle>
+          <mat-slide-toggle formControlName="isForeign">Fournisseur étranger : <strong>{{ c.isForeign.value ? 'Oui' : 'Non (local)' }}</strong></mat-slide-toggle>
         </fieldset>
         <div class="form-grid">
-          @if (c.isForeign.value) {
-            <mat-form-field appearance="outline"><mat-label>Devise habituelle</mat-label><mat-select formControlName="currency">@for (cur of ref.data()?.currencies ?? []; track cur.code) {<mat-option [value]="cur.code">{{ cur.code }} {{ cur.name }}</mat-option>}</mat-select>
-              <mat-hint>Reprise sur les dossiers d’importation</mat-hint>@if (c.currency.invalid) {<mat-error>Devise requise pour un fournisseur étranger</mat-error>}</mat-form-field>
-          }
+          <mat-form-field appearance="outline"><mat-label>Devise de paiement</mat-label><mat-select formControlName="currency" required>@for (cur of ref.data()?.currencies ?? []; track cur.code) {<mat-option [value]="cur.code">{{ cur.code }} {{ cur.name }}</mat-option>}</mat-select>
+            <mat-hint>Utilisée pour les achats</mat-hint>@if (c.currency.invalid) {<mat-error>Devise de paiement obligatoire</mat-error>}</mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Délai de livraison habituel (jours)</mat-label><input matInput type="number" min="0" max="1000" formControlName="leadTimeDays" />
             @if (c.leadTimeDays.invalid) {<mat-error>Entier entre 0 et 1000</mat-error>}</mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Conditions de paiement</mat-label>
@@ -101,7 +99,7 @@ import { SupplierService } from './supplier.service';
             </div>
           }
           <mat-form-field appearance="outline"><mat-label>Remise habituelle (%)</mat-label><input matInput type="number" min="0" max="100" step="0.01" formControlName="discountPct" />
-            <mat-hint>Proposée sur les nouvelles commandes</mat-hint>@if (c.discountPct.invalid) {<mat-error>Entre 0 et 100 %</mat-error>}</mat-form-field>
+            <mat-hint>Information : non appliquée</mat-hint>@if (c.discountPct.invalid) {<mat-error>Entre 0 et 100 %</mat-error>}</mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Mode de règlement habituel</mat-label>
             <mat-select formControlName="paymentMethod"><mat-option value="">Non précisé</mat-option>@for (m of methods; track m.value) {<mat-option [value]="m.value">{{ m.label }}</mat-option>}</mat-select></mat-form-field>
           @if (withAmounts()) {
