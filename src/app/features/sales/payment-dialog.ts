@@ -15,10 +15,11 @@ import { SalesService } from './sales.service';
   selector: 'app-payment-dialog',
   imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule],
   template: `
-    <h2 mat-dialog-title>Enregistrer un encaissement</h2>
+    <h2 mat-dialog-title>Nouvel encaissement</h2>
     <form [formGroup]="form" (ngSubmit)="save()">
       <mat-dialog-content class="c">
         <p class="muted">Facture {{ data.number }} — reste à payer : <strong>{{ ref.format(data.dueMinor) }}</strong></p>
+        @if (data.availableMinor) {<p class="hint" role="note">Ce client dispose déjà de <strong>{{ ref.format(data.availableMinor) }}</strong> non affectés. Pour les utiliser, fermez et choisissez « Affecter un encaissement » : enregistrer ici ajoute un <strong>nouvel</strong> argent reçu.</p>}
         @if (error()) {<div style="color:var(--danger)" role="alert">{{ error() }}</div>}
         <mat-form-field appearance="outline"><mat-label>Montant ({{ ref.symbol() }})</mat-label><input matInput type="number" min="0" [step]="1 / 10 ** ref.decimals()" formControlName="amount" />
           @if (form.controls.amount.invalid) {<mat-error>Montant positif, au plus le reste à payer</mat-error>}</mat-form-field>
@@ -35,10 +36,10 @@ import { SalesService } from './sales.service';
       </mat-dialog-content>
       <mat-dialog-actions align="end"><button mat-button type="button" mat-dialog-close>Annuler</button><button mat-flat-button color="primary" [disabled]="loading()">Enregistrer</button></mat-dialog-actions>
     </form>`,
-  styles: `.c{display:flex;flex-direction:column;min-width:min(420px,84vw)}`,
+  styles: `.c{display:flex;flex-direction:column;min-width:min(420px,84vw);max-width:520px}.hint{margin:0 0 12px;padding:10px 12px;border-radius:var(--r-md);border:1px solid var(--accent-300);background:var(--accent-50);font-size:13px}`,
 })
 export class PaymentDialog {
-  data = inject<{ invoiceId: string; number: string; dueMinor: number }>(MAT_DIALOG_DATA); private ref_ = inject(MatDialogRef<PaymentDialog>); private svc = inject(SalesService); private api = inject(Api); ref = inject(ReferenceDataService);
+  data = inject<{ invoiceId: string; number: string; dueMinor: number; availableMinor?: number }>(MAT_DIALOG_DATA); private ref_ = inject(MatDialogRef<PaymentDialog>); private svc = inject(SalesService); private api = inject(Api); ref = inject(ReferenceDataService);
   methods = Object.entries(PAYMENT_METHOD_LABELS).map(([key, label]) => ({ key, label }));
   form = new FormBuilder().nonNullable.group({
     amount: [this.ref.fromMinor(this.data.dueMinor), [Validators.required, Validators.min(1 / 10 ** this.ref.decimals()), Validators.max(this.ref.fromMinor(this.data.dueMinor))]],

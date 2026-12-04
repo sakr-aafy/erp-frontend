@@ -19,16 +19,17 @@ import { TabAddresses } from './tabs/tab-addresses';
 import { TabContacts } from './tabs/tab-contacts';
 import { TabDocuments } from './tabs/tab-documents';
 import { TabInfo } from './tabs/tab-info';
+import { TabLedger } from './tabs/tab-ledger';
 import { TabPayments } from './tabs/tab-payments';
 import { TabSummary } from './tabs/tab-summary';
 import { TabTransactions } from './tabs/tab-transactions';
 
-type TabKey = 'summary' | 'info' | 'contacts' | 'addresses' | 'transactions' | 'payments' | 'documents' | 'activities';
+type TabKey = 'summary' | 'info' | 'contacts' | 'addresses' | 'transactions' | 'payments' | 'ledger' | 'documents' | 'activities';
 
-/** Fiche client : en-tête, indicateurs réels (calculés par le serveur) et huit onglets. L'onglet actif est dans l'URL (?tab=…), donc partageable. */
+/** Fiche client : en-tête, indicateurs réels (calculés par le serveur) et neuf onglets. L'onglet actif est dans l'URL (?tab=…), donc partageable. */
 @Component({
   selector: 'app-customer-detail',
-  imports: [DatePipe, RouterLink, MatButtonModule, MatMenuModule, Icon, Skeleton, MoneyPipe, TabSummary, TabInfo, TabContacts, TabAddresses, TabTransactions, TabPayments, TabDocuments, TabActivities],
+  imports: [DatePipe, RouterLink, MatButtonModule, MatMenuModule, Icon, Skeleton, MoneyPipe, TabSummary, TabInfo, TabContacts, TabAddresses, TabTransactions, TabPayments, TabLedger, TabDocuments, TabActivities],
   template: `
     <div class="page">
       <a class="back" routerLink="/customers"><app-icon name="arrow_back" />Retour aux clients</a>
@@ -75,6 +76,7 @@ type TabKey = 'summary' | 'info' | 'contacts' | 'addresses' | 'transactions' | '
             @case ('addresses') {<app-tab-addresses [c]="c()!" (saved)="onCustomer($event)" />}
             @case ('transactions') {<app-tab-transactions [c]="c()!" [allowed]="s()!.allowedKinds" />}
             @case ('payments') {<app-tab-payments [c]="c()!" (changed)="refresh()" />}
+            @case ('ledger') {<app-tab-ledger [c]="c()!" />}
             @case ('documents') {<app-tab-documents [c]="c()!" />}
             @case ('activities') {<app-tab-activities [c]="c()!" />}
           }
@@ -111,6 +113,7 @@ export class CustomerDetail {
     return ([
       { key: 'summary', label: 'Résumé', icon: 'dashboard', show: true }, { key: 'info', label: 'Informations', icon: 'info', show: true }, { key: 'contacts', label: 'Contacts', icon: 'group', show: true },
       { key: 'addresses', label: 'Adresses', icon: 'place', show: true }, { key: 'transactions', label: 'Transactions', icon: 'receipt_long', show: anyDoc }, { key: 'payments', label: 'Paiements', icon: 'payments', show: a.has('invoices:view') },
+      { key: 'ledger', label: 'Grand livre', icon: 'menu_book', show: a.has('invoices:view') },
       { key: 'documents', label: 'Documents', icon: 'folder', show: true }, { key: 'activities', label: 'Activités', icon: 'history', show: true },
     ] as { key: TabKey; label: string; icon: string; show: boolean }[]).filter((t) => t.show);
   });

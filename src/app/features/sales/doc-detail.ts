@@ -17,6 +17,7 @@ import { prompt } from '../../shared/components/prompt-dialog';
 import { Skeleton } from '../../shared/components/skeleton';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
 import { PaymentDialog } from './payment-dialog';
+import { openInvoiceAllocation } from '../payments/invoice-allocation-dialog';
 import { BlValidateDialog } from './bl-validate-dialog';
 import { BL_BILLING_LABELS, CREDIT_EFFECTS, DOC_CONFIG, DocConfig, DocKind, PAYMENT_METHOD_LABELS, PaymentDto, PrintedCustomer, PROGRESS_LABELS, SalesDoc, STATUS_LABELS, WarehouseOption } from './sales.models';
 import { Api } from '../../core/services/api.service';
@@ -139,6 +140,8 @@ export class DocDetail {
   cfg = computed<DocConfig>(() => DOC_CONFIG[this.kind()]);
   private api = inject(Api); private svc = inject(SalesService); private toast = inject(ToastService); private dialog = inject(MatDialog); private router = inject(Router); private dl = inject(DownloadService); private auth = inject(AuthService);
   d = signal<SalesDoc | null>(null); payments = signal<PaymentDto[]>([]);
+  /** Montant reçu du client et non affecté (null : pas encore connu). Les boutons d’encaissement attendent la réponse pour ne pas changer sous le clic. */
+  available = signal<number | null>(null);
   /** Recharge le suivi et les documents associés après une action. */
   reloads = signal(0); warehouse = signal('');
   progress = PROGRESS_LABELS; blBilling = BL_BILLING_LABELS; effectLabel = (e: string) => CREDIT_EFFECTS.find((x) => x.value === e)?.label ?? e;
@@ -167,7 +170,8 @@ export class DocDetail {
     this.svc.get(this.kind(), this.id()).subscribe({
       next: (d) => { this.d.set(d); this.reloads.update((v) => v + 1);
         if (this.kind() === 'delivery-notes' && d.warehouseId && this.auth.has('inventory:view')) this.api.get('/warehouses').subscribe({ next: (w: WarehouseOption[]) => this.warehouse.set(w.find((x) => x.id === d.warehouseId)?.name ?? ''), error: () => undefined }); else this.warehouse.set('');
-        if (this.kind() === 'invoices' && d.status === 'validated' && d.type === 'invoice') this.svc.payments(d.id).subscribe((p) => this.payments.set(p.items)); },
+        if (this.kind() === 'invoices' && d.status === 'validated' && d.type === 'invoice') this.svc.payments(d.id).subscribe((p) => this.payments.set(p.items));
+        this.available.set(null); if (this.collectable(d)) this.api.get('/customer-receipts/invoice-allocation', { invoiceId: d.id }).subscribe({ next: (t) => this.available.set(t.availableMinor), error: () => this.available.set(0) }); },
       error: (e) => { this.toast.error(errorMessage(e)); this.router.navigateByUrl(this.cfg().route); },
     });
   }
@@ -186,14 +190,19 @@ export class DocDetail {
   primary(): { label: string; icon: string; run: () => void } | null {
     const d = this.d()!; const k = this.kind();
     if (k === 'invoices' && d.status === 'draft' && this.auth.has('invoices:validate')) return { label: 'Valider la facture', icon: 'verified', run: () => this.ask('Valider', `Valider ${d.type === 'credit_note' ? 'l’avoir' : 'la facture'} ? Un numéro légal sera attribué, le solde du client sera mis à jour et le document ne pourra plus être modifié.`, 'Valider définitivement', () => this.run(this.svc.action(k, d.id, 'validate'), 'Document validé')) };
-    if (k === 'invoices' && d.status === 'validated' && d.type === 'invoice' && (d.balanceDueMinor ?? 0) > 0 && this.can('update')) return { label: 'Encaisser', icon: 'payments', run: () => this.dialog.open(PaymentDialog, { data: { invoiceId: d.id, number: d.number, dueMinor: d.balanceDueMinor } }).afterClosed().subscribe((r) => { if (r) { this.toast.success('Encaissement enregistré'); this.load(); } }) };
+    if (this.collectable(d)) return this.available() === null ? null : this.available()! > 0 ? { label: 'Affecter un encaissement', icon: 'playlist_add', run: () => this.allocate(d) } : { label: 'Nouvel encaissement', icon: 'payments', run: () => this.receive(d) };
     if (k === 'delivery-notes' && d.status === 'draft' && this.can('validate')) return { label: 'Valider la livraison', icon: 'verified', run: () => this.open(BlValidateDialog, { id: d.id, warehouseId: d.warehouseId, lines: d.lines }, 'Bon de livraison validé : stock mis à jour') };
     if (k === 'proformas' && d.status === 'pending' && d.deliveryState !== 'full' && this.auth.has('deliveryNotes:create')) return { label: 'Créer un bon de livraison', icon: 'local_shipping', run: () => this.router.navigate(['/delivery-notes/new'], { queryParams: { sourceType: 'proforma', sourceId: d.id } }) };
     if (k === 'delivery-notes' && this.billable(d) && this.auth.has('invoices:create')) return { label: 'Facturer', icon: 'receipt', run: () => this.router.navigate(['/invoices/from-deliveries'], { queryParams: { ids: d.id } }) };
     return null;
   }
+  private collectable(d: SalesDoc) { return this.kind() === 'invoices' && d.status === 'validated' && d.type === 'invoice' && (d.balanceDueMinor ?? 0) > 0 && this.can('update'); }
+  private receive(d: SalesDoc) { this.dialog.open(PaymentDialog, { data: { invoiceId: d.id, number: d.number, dueMinor: d.balanceDueMinor, availableMinor: this.available() ?? 0 } }).afterClosed().subscribe((r) => { if (r) { this.toast.success('Encaissement enregistré'); this.load(); } }); }
+  private allocate(d: SalesDoc) { openInvoiceAllocation(this.dialog, d.id).subscribe((r) => { if (!r) return; if (r.invoice) this.toast.success('Affectation enregistrée'); this.load(); }); }
   actions() {
     const d = this.d()!; const k = this.kind(); const out: { label: string; icon: string; color?: string; run: () => void }[] = [];
+    // Argent reçu à l'instant : toujours possible, mais distinct de l'affectation d'un montant déjà encaissé
+    if (this.collectable(d) && (this.available() ?? 0) > 0) out.push({ label: 'Nouvel encaissement', icon: 'payments', run: () => this.receive(d) });
     const bl = this.auth.has('deliveryNotes:create');
     if (k === 'proformas') {
       if (d.status === 'pending' && this.can('update')) out.push({ label: 'Marquer comme envoyée', icon: 'send', run: () => this.ask('Marquer comme envoyée', 'La proforma a été transmise au client par un autre moyen que l’e-mail de l’application.', 'Marquer comme envoyée', () => this.run(this.svc.action(k, d.id, 'mark-sent', { method: 'hand' }), 'Proforma marquée comme envoyée')) });

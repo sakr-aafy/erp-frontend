@@ -8,7 +8,6 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { Icon } from '../../shared/components/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { MatTableModule } from '@angular/material/table';
 import { Api } from '../../core/services/api.service';
 import { AuthService } from '../../core/authentication/auth.service';
 import { errorMessage } from '../../core/services/api';
@@ -16,13 +15,12 @@ import { DownloadService } from '../../core/services/download.service';
 import { ReferenceDataService } from '../../core/services/reference-data.service';
 import { ToastService } from '../../core/services/toast.service';
 import { confirm } from '../../shared/components/confirm-dialog';
-import { EmptyState } from '../../shared/components/empty-state';
 import { PageHeader } from '../../shared/components/page-header';
-import { RowAction, RowActions } from '../../shared/components/row-actions';
 import { prompt } from '../../shared/components/prompt-dialog';
 import { Skeleton } from '../../shared/components/skeleton';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
 import { METHODS } from './finance-dialogs';
+import { CategoryManager } from './category-manager';
 
 export const EXPENSE_STATUS: Record<string, string> = { draft: 'Brouillon', submitted: 'Soumise', validated: 'Validée', rejected: 'Rejetée', cancelled: 'Annulée' };
 const css = `.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 16px}.kv{padding:6px 0}.kv .k{color:var(--erp-muted,var(--muted));font-size:13px}h3{margin:0 0 12px;font-size:16px}.warn{border-color:var(--danger-200)}.r{text-align:right}`;
@@ -107,18 +105,9 @@ export class ExpenseDetail {
 /** Catégories de dépenses (avec code comptable facultatif) et synthèse par catégorie / mois. */
 @Component({
   selector: 'app-expense-categories',
-  imports: [ReactiveFormsModule, RouterLink, RowActions, MatTableModule, MatButtonModule, Icon, MatFormFieldModule, MatInputModule, PageHeader, EmptyState, MoneyPipe],
+  imports: [RouterLink, MatButtonModule, Icon, PageHeader, MoneyPipe, CategoryManager],
   template: `<div class="page"><app-page-header title="Catégories et synthèse des dépenses" subtitle="Le code comptable de la catégorie est repris dans l’écriture de la dépense validée"><a mat-stroked-button routerLink="/expenses"><app-icon name="arrow_back" />Dépenses</a></app-page-header>
-    @if (auth.has('expenses:create')) {<form [formGroup]="form" class="card" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-bottom:16px">
-      <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Nouvelle catégorie</mat-label><input matInput formControlName="name" (keydown.enter)="$event.preventDefault(); add()" /></mat-form-field>
-      <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Code comptable (facultatif)</mat-label><input matInput formControlName="accountCode" /></mat-form-field>
-      <button mat-flat-button color="primary" type="button" style="height:56px" (click)="add()"><app-icon name="add" />Ajouter</button></form>}
-    <div class="card">@if (!cats().length) {<app-empty-state icon="category" message="Aucune catégorie de dépenses." />} @else {<div class="table-wrap"><table mat-table [dataSource]="cats()">
-      <ng-container matColumnDef="n"><th mat-header-cell *matHeaderCellDef>Catégorie</th><td mat-cell *matCellDef="let c">{{ c.name }}</td></ng-container>
-      <ng-container matColumnDef="c"><th mat-header-cell *matHeaderCellDef>Code comptable</th><td mat-cell *matCellDef="let c">{{ c.accountCode || '—' }}</td></ng-container>
-      <ng-container matColumnDef="s"><th mat-header-cell *matHeaderCellDef>Statut</th><td mat-cell *matCellDef="let c"><span class="chip" [class.ok]="c.isActive" [class.off]="!c.isActive">{{ c.isActive ? 'Active' : 'Inactive' }}</span></td></ng-container>
-      <ng-container matColumnDef="x"><th mat-header-cell *matHeaderCellDef></th><td mat-cell *matCellDef="let c" class="r"><app-row-actions [actions]="acts(c)" /></td></ng-container>
-      <tr mat-header-row *matHeaderRowDef="cols"></tr><tr mat-row *matRowDef="let r; columns: cols"></tr></table></div>}</div>
+    <div class="card"><app-category-manager (changed)="loadSummary()" /></div>
     <h3 style="margin:20px 0 8px">Synthèse des dépenses validées</h3>
     <div class="card">@if (sum()) {<p>Total : <strong>{{ sum().totalMinor | money }}</strong> ({{ sum().count }} dépense(s))</p>
       @if (sum().byCategory.length) {<div class="table-wrap"><table class="lines" style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Catégorie</th><th class="r">Nombre</th><th class="r">Montant</th></tr></thead><tbody>@for (c of sum().byCategory; track c.categoryId) {<tr><td>{{ c.categoryName }}</td><td class="r">{{ c.count }}</td><td class="r">{{ c.totalMinor | money }}</td></tr>}</tbody></table></div>
@@ -126,13 +115,7 @@ export class ExpenseDetail {
   styles: css,
 })
 export class ExpenseCategories {
-  private api = inject(Api); private toast = inject(ToastService); private dialog = inject(MatDialog); auth = inject(AuthService);
-  cols = ['n', 'c', 's', 'x']; cats = signal<any[]>([]); sum = signal<any>(null); form = new FormBuilder().nonNullable.group({ name: ['', [Validators.required, Validators.minLength(2)]], accountCode: [''] });  
-  ngOnInit() { this.load(); }
-  load() { this.api.get('/expense-categories').subscribe((c) => this.cats.set(c)); this.api.get('/expenses/summary').subscribe((s) => this.sum.set(s)); }
-  acts = (c: { isActive: boolean; id: string; name: string; accountCode: string | null }): RowAction[] => [{ label: c.isActive ? 'Désactiver' : 'Activer', icon: c.isActive ? 'block' : 'check_circle', run: () => this.toggle(c), hidden: !this.auth.has('expenses:update') },
-    { label: 'Supprimer', icon: 'delete', danger: true, run: () => this.remove(c), hidden: !this.auth.has('expenses:delete') }];
-  add() { if (this.form.invalid) { this.form.markAllAsTouched(); return; } const v = this.form.getRawValue(); this.api.post('/expense-categories', { name: v.name, ...(v.accountCode && { accountCode: v.accountCode }) }).subscribe({ next: () => { this.form.reset(); this.toast.success('Catégorie ajoutée'); this.load(); }, error: (e) => this.toast.error(errorMessage(e)) }); }
-  toggle(c: { id: string; name: string; accountCode: string | null; isActive: boolean }) { this.api.put(`/expense-categories/${c.id}`, { name: c.name, ...(c.accountCode && { accountCode: c.accountCode }), isActive: !c.isActive }).subscribe({ next: () => this.load(), error: (e) => this.toast.error(errorMessage(e)) }); }
-  remove(c: { id: string; name: string }) { confirm(this.dialog, { title: 'Supprimer la catégorie', message: `Supprimer « ${c.name} » ? Impossible si des dépenses l’utilisent.`, confirmLabel: 'Supprimer', danger: true }).subscribe((ok) => ok && this.api.delete(`/expense-categories/${c.id}`).subscribe({ next: () => { this.toast.success('Supprimée'); this.load(); }, error: (e) => this.toast.error(errorMessage(e)) })); }
+  private api = inject(Api); sum = signal<any>(null);
+  ngOnInit() { this.loadSummary(); }
+  loadSummary() { this.api.get('/expenses/summary').subscribe((s) => this.sum.set(s)); }
 }

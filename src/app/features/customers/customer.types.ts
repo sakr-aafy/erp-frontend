@@ -14,7 +14,15 @@ export interface PaymentRow { id: string; number: string | null; invoiceId: stri
 export interface CustomerSummary { customer: Customer2; finance: Finance | null; recent: { documents: TxRow[]; payments: PaymentRow[] }; allowedKinds: DocKind[] }
 export interface Paged<T> { items: T[]; total: number; page: number; limit: number }
 export interface UnpaidInvoice { id: string; number: string | null; issueDate: string; totalMinor: number; paidMinor: number; creditedMinor: number; remainingMinor: number; paymentStatus: string; nextDueDate: string | null; overdue: boolean }
-export interface PaymentsView extends Paged<PaymentRow> { finance: Finance; unpaidInvoices: UnpaidInvoice[]; canSeeAccounts: boolean }
+/** Situation financière calculée par le serveur. `balanceMinor` = reçu − facturé + avoirs + retenues (négatif : le client doit). */
+export interface Situation {
+  currency: string; balanceMinor: number; nature: 'debtor' | 'creditor' | 'settled'; consistent: boolean;
+  received: { totalMinor: number; allocatedMinor: number; availableMinor: number; pendingChequesMinor: number; count: number };
+  billed: { totalMinor: number; allocatedMinor: number; unallocatedMinor: number; openMinor: number; creditImputedMinor: number; withholdingMinor: number; count: number };
+  creditNotes: { totalMinor: number; count: number; imputedMinor: number; unimputedMinor: number };
+  withholding: { totalMinor: number; invoicesMinor: number; creditNotesMinor: number };
+}
+export interface PaymentsView extends Paged<PaymentRow> { situation: Situation; finance: Finance; unpaidInvoices: UnpaidInvoice[]; canSeeAccounts: boolean }
 export interface TxPage extends Paged<TxRow> { allowedKinds: DocKind[] }
 export interface DocumentDto { id: string; type: string; typeLabel: string; description: string | null; name: string; mime: string | null; size: number; uploadedBy: string | null; uploadedAt: string }
 export interface ActivityDto { id: string; auto: boolean; derived: boolean; editable: boolean; kind: string; kindLabel: string; title: string; description: string | null; occurredAt: string; user: string | null; ref?: { type: string; id: string; number: string | null } }

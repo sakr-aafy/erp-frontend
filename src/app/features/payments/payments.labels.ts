@@ -13,6 +13,10 @@ export const TRANSFER_METHODS = [{ key: 'deposit', label: 'Dépôt bancaire' }, 
 export const OPERATION_METHODS = [...METHODS, { key: 'deposit', label: 'Dépôt bancaire' }];
 export const operationMethodLabel = (k: string) => OPERATION_METHODS.find((m) => m.key === k)?.label ?? k;
 
+const frDate = (d: string) => d.split('-').reverse().join('/');
+/** Période d'un total, en clair. */
+export const periodText = (from: string, to: string) => (from && to ? `du ${frDate(from)} au ${frDate(to)}` : from ? `depuis le ${frDate(from)}` : to ? `jusqu’au ${frDate(to)}` : 'toutes dates');
+
 export type Chip = 'ok' | 'off' | 'warn' | 'info';
 export interface ReceiptState { status: string; availableMinor: number; allocatedMinor: number; cheque?: { status: string } | null }
 /** État d'un encaissement : un chèque n'est acquis qu'à son encaissement ; sinon, degré d'affectation. */
@@ -38,4 +42,7 @@ export const PAYMENT_STYLES = `@media (min-width:601px){table.compact .mat-colum
   .kpis strong{display:block;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:6px}.link{border:0;background:none;padding:0;font:inherit;font-weight:600;color:var(--brand);cursor:pointer;text-align:left}
   dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px 24px;margin:0}dl div{min-width:0}dt{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}dd{margin:2px 0 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
   .filters{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px}.filters>*{flex:1 1 180px;max-width:260px;min-width:0}.filters mat-form-field{width:100%}.filters .wide{flex-basis:240px;max-width:340px}
+  .total{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline;margin-bottom:12px;padding:12px 16px;background:var(--brand-50);border:1px solid var(--brand-200);border-radius:var(--r-md)}
+  .total .main{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.total .main strong{font-size:22px;font-weight:600;color:var(--brand);font-variant-numeric:tabular-nums}.total .detail{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:13px;color:var(--muted)}.total .detail b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+  .filters .reset{flex:0 0 auto}
   @media (max-width:600px){.filters>*{max-width:none;flex:1 1 calc(50% - 6px)}.filters>.wide{flex-basis:100%}.kpis{grid-template-columns:1fr 1fr!important;gap:8px}.kpis strong{font-size:16px}}`;

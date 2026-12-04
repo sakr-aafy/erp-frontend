@@ -22,20 +22,27 @@ import { PageHeader } from '../../shared/components/page-header';
 import { Skeleton } from '../../shared/components/skeleton';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
 import { CustomerSearch } from '../customers/customer-search';
+import { defaultPeriod } from '../../shared/utils/business-period';
 import { openAllocation } from './allocate-dialog';
-import { METHODS, PAYMENT_STYLES, RECEIPT_CHEQUE, methodLabel, receiptState } from './payments.labels';
+import { ListToolbar } from './list-toolbar';
+import { METHODS, PAYMENT_STYLES, RECEIPT_CHEQUE, methodLabel, periodText, receiptState } from './payments.labels';
 import { ReceiptDialog } from './receipt-dialog';
+
+interface ReceiptTotals { count: number; amountMinor: number; allocatedMinor: number; availableMinor: number; pendingChequesMinor: number; cashedMinor: number; excludedCount: number; excludedMinor: number }
 
 /** Encaissements clients : saisis avec ou sans facture, affectation immédiate ou ultérieure, chèques à suivre. */
 @Component({
   selector: 'app-receipts-page',
-  imports: [DatePipe, MoneyPipe, ReactiveFormsModule, RouterLink, MatTableModule, MatPaginatorModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, Icon, PageHeader, EmptyState, Skeleton, CustomerSearch],
+  imports: [DatePipe, MoneyPipe, ReactiveFormsModule, RouterLink, MatTableModule, MatPaginatorModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, Icon, PageHeader, EmptyState, Skeleton, CustomerSearch, ListToolbar],
   template: `<div class="page"><app-page-header title="Encaissement client" subtitle="Avec ou sans facture ; le disponible s’affecte plus tard ; un chèque n’est crédité en banque qu’à son encaissement">
       @if (auth.has('invoices:update')) {<button mat-flat-button color="primary" type="button" (click)="create()"><app-icon name="add" />Nouvel encaissement</button>}</app-page-header>
-    <div class="views" role="tablist" aria-label="Vues des encaissements">@for (v of views; track v.value) {<button type="button" role="tab" class="v" [class.on]="view() === v.value" [attr.aria-selected]="view() === v.value" (click)="setView(v.value)">{{ v.label }}</button>}</div>
+    <app-list-toolbar label="Vues des encaissements" [views]="views" [view]="view()" (viewChange)="setView($event)" [search]="q" placeholder="n°, client, référence, chèque" />
+    <div class="total" role="status" aria-label="Total des encaissements">
+      <div class="main"><span>Total des encaissements</span><strong>{{ totals()?.amountMinor ?? 0 | money }}</strong></div>
+      @if (totals(); as t) {<div class="detail"><span>{{ t.count }} encaissement(s) {{ periodText() }}</span><span>réellement encaissé <b>{{ t.cashedMinor | money }}</b></span>@if (t.pendingChequesMinor) {<span>chèques à encaisser <b>{{ t.pendingChequesMinor | money }}</b></span>}<span>affecté <b>{{ t.allocatedMinor | money }}</b></span><span>disponible <b>{{ t.availableMinor | money }}</b></span>@if (t.excludedCount) {<span>hors total : {{ t.excludedCount }} annulé(s) ou rejeté(s), {{ t.excludedMinor | money }}</span>}</div>}
+    </div>
     <div class="card">
       <div class="filters">
-        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="wide"><mat-label>Rechercher</mat-label><app-icon matPrefix name="search" /><input matInput [formControl]="q" placeholder="N°, client, référence, chèque" /></mat-form-field>
         <app-customer-search class="wide" label="Client" [pickOnly]="true" [filters]="{ status: 'all' }" (changed)="customer.set($event.customer?.id ?? ''); reload()" />
         @if (view() === 'cheques') {<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Statut du chèque</mat-label><mat-select [value]="chequeStatus()" (selectionChange)="chequeStatus.set($event.value); reload()"><mat-option value="">Tous</mat-option>@for (s of chequeStatuses; track s[0]) {<mat-option [value]="s[0]">{{ s[1] }}</mat-option>}</mat-select></mat-form-field>}
         @else {<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Mode</mat-label><mat-select [value]="method()" (selectionChange)="method.set($event.value); reload()"><mat-option value="">Tous</mat-option>@for (m of methods; track m.key) {<mat-option [value]="m.key">{{ m.label }}</mat-option>}</mat-select></mat-form-field>}
@@ -43,9 +50,10 @@ import { ReceiptDialog } from './receipt-dialog';
         <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Statut</mat-label><mat-select [value]="status()" (selectionChange)="status.set($event.value); reload()"><mat-option value="">Tous</mat-option><mat-option value="active">Valides</mat-option><mat-option value="cancelled">Annulés</mat-option><mat-option value="rejected">Rejetés</mat-option></mat-select></mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Du</mat-label><input matInput type="date" [formControl]="from" /></mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Au</mat-label><input matInput type="date" [formControl]="to" /></mat-form-field>
+        <button mat-button type="button" class="reset" (click)="resetPeriod()" title="Du 1er janvier à aujourd’hui">Année en cours</button><button mat-button type="button" class="reset" (click)="allDates()">Toutes les dates</button>
       </div>
       @if (loading() && !items().length) {<app-skeleton />}
-      @else if (!items().length) {<app-empty-state icon="payments" [message]="view() === 'available' ? 'Aucun montant disponible à affecter.' : view() === 'cheques' ? 'Aucun chèque.' : 'Aucun encaissement.'" />}
+      @else if (!items().length) {<app-empty-state icon="payments" [message]="(view() === 'available' ? 'Aucun montant disponible à affecter' : view() === 'cheques' ? 'Aucun chèque' : 'Aucun encaissement') + (from.value || to.value ? ' sur la période et les filtres choisis.' : '.')" />}
       @else {<div class="table-wrap"><table mat-table class="responsive compact" [dataSource]="items()">
         <ng-container matColumnDef="n"><th mat-header-cell *matHeaderCellDef>Référence</th><td mat-cell *matCellDef="let p" data-label="Référence"><a [routerLink]="['/payments/customers', p.id]">{{ p.number ?? 'Sans numéro' }}</a>@if (p.cheque) {<br><small class="muted">Chèque {{ p.cheque.number }} · éch. {{ p.cheque.dueDate | date: 'dd/MM/yyyy' : 'UTC' }}</small>} @else if (p.reference) {<br><small class="muted">{{ p.reference }}</small>}</td></ng-container>
         <ng-container matColumnDef="d"><th mat-header-cell *matHeaderCellDef>Date</th><td mat-cell *matCellDef="let p" data-label="Date">{{ p.paidAt | date: 'dd/MM/yyyy' : 'UTC' }}</td></ng-container>
@@ -61,7 +69,7 @@ import { ReceiptDialog } from './receipt-dialog';
           @if (p.availableMinor > 0 && auth.has('invoices:update')) {<button mat-icon-button type="button" (click)="allocate(p)" [attr.aria-label]="'Affecter ' + p.number" title="Affecter à des factures"><app-icon name="playlist_add" /></button>}</td></ng-container>
         <tr mat-header-row *matHeaderRowDef="cols"></tr><tr mat-row *matRowDef="let r; columns: cols"></tr></table></div>}
       <mat-paginator [length]="total()" [pageSize]="20" [pageIndex]="page()" (page)="onPage($event)" hidePageSize /></div></div>`,
-  styles: `${PAYMENT_STYLES}.views{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.v{padding:6px 16px;border:1px solid var(--border-strong);border-radius:999px;background:var(--surface);font:inherit;font-size:13px;font-weight:500;color:var(--text-2);cursor:pointer}.v.on{background:var(--brand);border-color:var(--brand);color:#fff}.v:focus-visible{outline:none;box-shadow:var(--ring)}
+  styles: `${PAYMENT_STYLES}
     small{font-size:11px}table.compact th,table.compact td{padding:0 5px!important;font-size:13px}table.compact th{font-size:11px;letter-spacing:0}table.compact .mat-column-x .mat-mdc-icon-button{--mat-icon-button-state-layer-size:30px;width:30px;height:30px;padding:3px}.acts{white-space:nowrap}td a{white-space:nowrap}`,
 })
 export class ReceiptsPage {
@@ -69,7 +77,8 @@ export class ReceiptsPage {
   cols = ['n', 'd', 'c', 'a', 'm', 'acc', 'al', 'u', 's', 'x']; methods = METHODS; label = methodLabel; state = receiptState; chequeStatuses = Object.entries(RECEIPT_CHEQUE);
   views = [{ value: '', label: 'Tous les encaissements' }, { value: 'available', label: 'Disponibles' }, { value: 'cheques', label: 'Chèques' }];
   view = signal(''); method = signal(''); chequeStatus = signal(''); status = signal(''); account = signal(''); customer = signal('');
-  q = new FormControl('', { nonNullable: true }); from = new FormControl('', { nonNullable: true }); to = new FormControl('', { nonNullable: true });
+  q = new FormControl('', { nonNullable: true }); private period = defaultPeriod(); from = new FormControl(this.period.from, { nonNullable: true }); to = new FormControl(this.period.to, { nonNullable: true });
+  totals = signal<ReceiptTotals | null>(null);
   items = signal<any[]>([]); total = signal(0); page = signal(0); loading = signal(true); accounts = signal<{ id: string; name: string }[]>([]);
   ngOnInit() {
     this.ref.load$().subscribe(); this.view.set(this.route.snapshot.queryParamMap.get('view') ?? '');
@@ -79,11 +88,15 @@ export class ReceiptsPage {
     this.load();
   }
   setView(v: string) { this.view.set(v); this.reload(); }
+  resetPeriod() { const p = defaultPeriod(); this.setPeriod(p.from, p.to); }
+  allDates() { this.setPeriod('', ''); }
+  private setPeriod(from: string, to: string) { this.from.setValue(from, { emitEvent: false }); this.to.setValue(to, { emitEvent: false }); this.reload(); }
+  periodText = () => periodText(this.from.value, this.to.value);
   reload() { this.page.set(0); this.load(); }
   load() {
     this.loading.set(true);
     this.api.get('/customer-receipts', { page: this.page() + 1, limit: 20, q: this.q.value, customerId: this.customer(), accountId: this.account(), status: this.status(), from: this.from.value, to: this.to.value, available: this.view() === 'available', ...(this.view() === 'cheques' ? { method: 'check', chequeStatus: this.chequeStatus() } : { method: this.method() }) })
-      .subscribe({ next: (r) => { this.items.set(r.items); this.total.set(r.total); this.loading.set(false); }, error: (e) => { this.toast.error(errorMessage(e)); this.loading.set(false); } });
+      .subscribe({ next: (r) => { this.items.set(r.items); this.total.set(r.total); this.totals.set(r.totals); this.loading.set(false); }, error: (e) => { this.toast.error(errorMessage(e)); this.loading.set(false); } });
   }
   onPage(e: PageEvent) { this.page.set(e.pageIndex); this.load(); }
   create() { this.dialog.open(ReceiptDialog, { data: {}, maxWidth: '96vw' }).afterClosed().subscribe((r) => { if (r) { this.toast.success(`Encaissement ${r.number} enregistré`); this.load(); } }); }

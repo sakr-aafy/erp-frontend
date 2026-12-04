@@ -26,20 +26,25 @@ import { CHEQUE_STATUS, METHODS, methodLabel, paymentState } from './purchase.la
 import { PaySupplierDialog } from './supplier-payment-dialog';
 import { SupplierPicker, SupplierRef } from '../../shared/components/supplier-picker';
 import { openAllocation } from '../payments/allocate-dialog';
-import { PAYMENT_STYLES } from '../payments/payments.labels';
+import { PAYMENT_STYLES, periodText } from '../payments/payments.labels';
+import { ListToolbar } from '../payments/list-toolbar';
+import { defaultPeriod } from '../../shared/utils/business-period';
 
 interface Line { purchaseInvoiceId: string; number: string; status: string }
 
 /** Menu unifié des paiements fournisseurs : règlements, avances disponibles et chèques à suivre. */
 @Component({
   selector: 'app-payments-page',
-  imports: [RatePipe, AmountPipe, DatePipe, ReactiveFormsModule, RouterLink, MatTableModule, MatPaginatorModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, Icon, PageHeader, EmptyState, Skeleton, SupplierPicker],
+  imports: [RatePipe, AmountPipe, DatePipe, ReactiveFormsModule, RouterLink, MatTableModule, MatPaginatorModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, Icon, PageHeader, EmptyState, Skeleton, SupplierPicker, ListToolbar],
   template: `<div class="page"><app-page-header title="Paiement fournisseur" subtitle="Espèces, virements et chèques ; avances imputables ; un chèque n’est débité qu’à son encaissement">
       @if (auth.has('treasury:create')) {<button mat-stroked-button type="button" (click)="create(true)"><app-icon name="add" />Nouvelle avance</button><button mat-flat-button color="primary" type="button" (click)="create(false)"><app-icon name="add" />Nouveau règlement</button>}</app-page-header>
-    <div class="views" role="tablist" aria-label="Vues des paiements">@for (v of views; track v.value) {<button type="button" role="tab" class="v" [class.on]="view() === v.value" [attr.aria-selected]="view() === v.value" (click)="setView(v.value)">{{ v.label }}</button>}</div>
+    <app-list-toolbar label="Vues des paiements" [views]="views" [view]="view()" (viewChange)="setView($event)" [search]="q" placeholder="n°, fournisseur, référence, chèque" />
+    <div class="total" role="status" aria-label="Total des paiements">
+      <div class="main"><span>Total des paiements</span>@for (c of totals()?.byCurrency ?? []; track c.currency) {<strong>{{ c.amountMinor | amount: c.currency }}</strong>} @empty {<strong>{{ 0 | amount }}</strong>}</div>
+      @if (totals(); as t) {<div class="detail"><span>{{ periodText() }}</span>@for (c of t.byCurrency; track c.currency) {<span>{{ c.currency }} : {{ c.count }} paiement(s), réellement décaissé <b>{{ c.cashedMinor | amount: c.currency }}</b>@if (c.pendingChequesMinor) {, chèques à débiter <b>{{ c.pendingChequesMinor | amount: c.currency }}</b>}</span>}@if (t.byCurrency.length > 1) {<span>Les devises ne sont pas additionnées.</span>}@if (t.excludedCount) {<span>hors total : {{ t.excludedCount }} annulé(s) ou rejeté(s)</span>}</div>}
+    </div>
     <div class="card">
       <div class="filters">
-        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="wide"><mat-label>Rechercher</mat-label><app-icon matPrefix name="search" /><input matInput [formControl]="q" placeholder="N°, fournisseur, référence, chèque" /></mat-form-field>
         @if (view() === 'cheques') {<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Statut du chèque</mat-label><mat-select [value]="chequeStatus()" (selectionChange)="chequeStatus.set($event.value); reload()"><mat-option value="">À suivre et clos</mat-option>@for (s of chequeStatuses; track s[0]) {<mat-option [value]="s[0]">{{ s[1] }}</mat-option>}</mat-select></mat-form-field>}
         @else {<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Mode</mat-label><mat-select [value]="method()" (selectionChange)="method.set($event.value); reload()"><mat-option value="">Tous</mat-option>@for (m of methods; track m.key) {<mat-option [value]="m.key">{{ m.label }}</mat-option>}</mat-select></mat-form-field>}
         <app-supplier-picker class="wide" label="Fournisseur" [control]="supplier" [includeArchived]="true" />
@@ -47,9 +52,10 @@ interface Line { purchaseInvoiceId: string; number: string; status: string }
         <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Statut</mat-label><mat-select [value]="status()" (selectionChange)="status.set($event.value); reload()"><mat-option value="">Tous</mat-option><mat-option value="active">Valides</mat-option><mat-option value="cancelled">Annulés</mat-option><mat-option value="rejected">Rejetés</mat-option></mat-select></mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Du</mat-label><input matInput type="date" [formControl]="from" /></mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Au</mat-label><input matInput type="date" [formControl]="to" /></mat-form-field>
+        <button mat-button type="button" class="reset" (click)="resetPeriod()" title="Du 1er janvier à aujourd’hui">Année en cours</button><button mat-button type="button" class="reset" (click)="allDates()">Toutes les dates</button>
       </div>
       @if (loading() && !items().length) {<app-skeleton />}
-      @else if (!items().length) {<app-empty-state icon="payments" [message]="view() === 'advances' ? 'Aucune avance disponible.' : view() === 'cheques' ? 'Aucun chèque.' : 'Aucun règlement fournisseur.'" />}
+      @else if (!items().length) {<app-empty-state icon="payments" [message]="(view() === 'advances' ? 'Aucune avance disponible' : view() === 'cheques' ? 'Aucun chèque' : 'Aucun règlement fournisseur') + (from.value || to.value ? ' sur la période et les filtres choisis.' : '.')" />}
       @else {<div class="table-wrap"><table mat-table class="responsive compact" [dataSource]="items()">
         <ng-container matColumnDef="n"><th mat-header-cell *matHeaderCellDef>Référence</th><td mat-cell *matCellDef="let p" data-label="Référence"><a class="ref" [routerLink]="['/payments/suppliers', p.id]">{{ p.number }}</a>@if (p.cheque) {<br><small class="muted">Chèque {{ p.cheque.number }} · éch. {{ p.cheque.dueDate | date: 'dd/MM/yyyy' : 'UTC' }}</small>} @else if (p.reference) {<br><small class="muted">{{ p.reference }}</small>}</td></ng-container>
         <ng-container matColumnDef="d"><th mat-header-cell *matHeaderCellDef>Date</th><td mat-cell *matCellDef="let p" data-label="Date">{{ p.paidAt | date: 'dd/MM/yyyy' : 'UTC' }}</td></ng-container>
@@ -65,7 +71,7 @@ interface Line { purchaseInvoiceId: string; number: string; status: string }
           @if (p.availableMinor > 0 && canAllocate()) {<button mat-icon-button type="button" (click)="allocate(p)" [attr.aria-label]="'Affecter ' + p.number" title="Affecter à des factures"><app-icon name="playlist_add" /></button>}</td></ng-container>
         <tr mat-header-row *matHeaderRowDef="cols"></tr><tr mat-row *matRowDef="let r; columns: cols"></tr></table></div>}
       <mat-paginator [length]="total()" [pageSize]="20" [pageIndex]="page()" (page)="onPage($event)" hidePageSize /></div></div>`,
-  styles: `${PAYMENT_STYLES}.nowrap{white-space:nowrap}.ref{white-space:nowrap}td small a{white-space:nowrap}.views{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.v{padding:6px 16px;border:1px solid var(--border-strong);border-radius:999px;background:var(--surface);font:inherit;font-size:13px;font-weight:500;color:var(--text-2);cursor:pointer}.v.on{background:var(--brand);border-color:var(--brand);color:#fff}.v:focus-visible,.link:focus-visible{outline:none;box-shadow:var(--ring)}
+  styles: `${PAYMENT_STYLES}.nowrap{white-space:nowrap}.ref{white-space:nowrap}td small a{white-space:nowrap}.link:focus-visible{outline:none;box-shadow:var(--ring)}.total .main strong+strong{padding-left:14px;border-left:1px solid var(--brand-200)}
     .link{border:0;background:none;padding:0;font:inherit;font-weight:600;color:var(--brand);cursor:pointer}.r{text-align:right!important}small{font-size:11px}table.compact th,table.compact td{padding:0 4px!important;font-size:13px}table.compact th{font-size:11px;letter-spacing:0}table.compact .mat-column-x .mat-mdc-icon-button{--mat-icon-button-state-layer-size:30px;width:30px;height:30px;padding:3px}.chip{padding:2px 8px}`,
 })
 export class PaymentsPage {
@@ -73,7 +79,8 @@ export class PaymentsPage {
   cols = ['n', 'd', 's', 'a', 'c', 'm', 'acc', 'al', 'u', 't', 'x']; methods = METHODS; label = methodLabel; state = paymentState; chequeStatuses = Object.entries(CHEQUE_STATUS);
   views = [{ value: '', label: 'Tous les paiements' }, { value: 'advances', label: 'Avances disponibles' }, { value: 'cheques', label: 'Chèques' }];
   view = signal(''); method = signal(''); chequeStatus = signal(''); status = signal(''); account = signal(''); q = new FormControl('', { nonNullable: true });
-  supplier = new FormControl<SupplierRef | null>(null); from = new FormControl('', { nonNullable: true }); to = new FormControl('', { nonNullable: true });
+  supplier = new FormControl<SupplierRef | null>(null); private period = defaultPeriod(); from = new FormControl(this.period.from, { nonNullable: true }); to = new FormControl(this.period.to, { nonNullable: true });
+  totals = signal<{ baseCurrency: string; excludedCount: number; byCurrency: { currency: string; count: number; amountMinor: number; pendingChequesMinor: number; cashedMinor: number }[] } | null>(null);
   accounts = signal<{ id: string; name: string }[]>([]); accountName = (id: string) => this.accounts().find((a) => a.id === id)?.name ?? '—';
   canAllocate = () => this.auth.has('treasury:create') || this.auth.has('treasury:update');
   allocate(p: { id: string; supplierId: string; supplierName: string }) { openAllocation(this.dialog, { kind: 'supplier', partyId: p.supplierId, partyName: p.supplierName, paymentId: p.id }).subscribe((r) => { if (r) { this.toast.success('Affectation enregistrée'); this.load(); } }); }
@@ -87,11 +94,15 @@ export class PaymentsPage {
     const id = this.route.snapshot.queryParamMap.get('id'); if (id) this.openDetail(id);
   }
   setView(v: string) { this.view.set(v); this.reload(); }
+  resetPeriod() { const p = defaultPeriod(); this.setPeriod(p.from, p.to); }
+  allDates() { this.setPeriod('', ''); }
+  private setPeriod(from: string, to: string) { this.from.setValue(from, { emitEvent: false }); this.to.setValue(to, { emitEvent: false }); this.reload(); }
+  periodText = () => periodText(this.from.value, this.to.value);
   reload() { this.page.set(0); this.load(); }
   load() {
     this.loading.set(true);
     this.api.get('/supplier-payments', { page: this.page() + 1, limit: 20, q: this.q.value, supplierId: this.supplier.value?.id, accountId: this.account(), status: this.status(), from: this.from.value, to: this.to.value, advances: this.view() === 'advances', ...(this.view() === 'cheques' ? { method: 'check', chequeStatus: this.chequeStatus() } : { method: this.method() }) })
-      .subscribe({ next: (r) => { this.items.set(r.items); this.total.set(r.total); this.loading.set(false); }, error: (e) => { this.toast.error(errorMessage(e)); this.loading.set(false); } });
+      .subscribe({ next: (r) => { this.items.set(r.items); this.total.set(r.total); this.totals.set(r.totals); this.loading.set(false); }, error: (e) => { this.toast.error(errorMessage(e)); this.loading.set(false); } });
   }
   onPage(e: PageEvent) { this.page.set(e.pageIndex); this.load(); }
   create(advance: boolean) { this.dialog.open(PaySupplierDialog, { data: { advance }, maxWidth: '95vw' }).afterClosed().subscribe((r) => { if (r) { this.toast.success(`${advance ? 'Avance' : 'Règlement'} ${r.number} enregistré${advance ? 'e' : ''}`); this.load(); } }); }
