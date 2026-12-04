@@ -15,7 +15,7 @@ import { ReferenceDataService } from '../../../core/services/reference-data.serv
 import { ToastService } from '../../../core/services/toast.service';
 import { PageHeader } from '../../../shared/components/page-header';
 
-/** Taux de change du jour : conversion automatique des dossiers d'importation (dernier taux ≤ date de l'opération). */
+/** Taux de change : conversion automatique des réceptions, factures d'achat et dossiers d'importation (dernier taux ≤ date de l'opération). */
 @Component({
   selector: 'app-exchange-rates',
   imports: [DatePipe, ReactiveFormsModule, RouterLink, MatTableModule, MatButtonModule, Icon, MatFormFieldModule, MatInputModule, MatSelectModule, PageHeader],

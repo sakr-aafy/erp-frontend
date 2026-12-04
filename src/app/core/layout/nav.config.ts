@@ -34,6 +34,7 @@ export const NAV: NavGroup[] = [
       { label: 'Factures d’achat', icon: 'receipt_long', route: '/purchase-invoices', permission: 'purchases:view' },
       { label: 'Réceptions', icon: 'move_to_inbox', route: '/goods-receipts', permission: 'purchases:view' },
       { label: 'Importations', icon: 'flight_land', route: '/imports', permission: 'imports:view' },
+      { label: 'Taux de change', icon: 'currency_exchange', route: '/imports/rates', permission: 'imports:view' },
     ],
   },
   {

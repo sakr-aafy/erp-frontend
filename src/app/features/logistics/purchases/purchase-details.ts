@@ -203,8 +203,7 @@ export class PurchaseInvoiceDetail {
   unlink(id: string) { removeLink(this, id, () => this.load()); }
   validate() {
     const d = this.d();
-    if (this.ref.isForeign(d.currency) && !d.exchangeRate) { this.toast.error(`Saisissez d’abord le taux comptable ${d.currency} (bouton Modifier).`); return; }
-    confirm(this.dialog, { title: 'Valider la facture d’achat', message: `La dette fournisseur est créée (${this.ref.formatIn(d.totals.totalTtcMinor, d.currency)}${this.ref.isForeign(d.currency) ? ` au taux comptable ${String(d.exchangeRate).replace('.', ',')}` : ''}) avec un numéro interne. Le stock n’augmente pas : il faut une réception. Le document ne sera plus modifiable.`, confirmLabel: 'Valider' })
+    confirm(this.dialog, { title: 'Valider la facture d’achat', message: `La dette fournisseur est créée (${this.ref.formatIn(d.totals.totalTtcMinor, d.currency)}${this.ref.isForeign(d.currency) ? (d.exchangeRate ? ` au taux comptable ${String(d.exchangeRate).replace('.', ',')}` : ' au dernier taux de la page « Taux de change »') : ''}) avec un numéro interne. Le stock n’augmente pas : il faut une réception. Le document ne sera plus modifiable.`, confirmLabel: 'Valider' })
       .subscribe((ok) => ok && this.api.post(`/purchase-invoices/${this.id()}/validate`).subscribe({ next: () => { this.toast.success('Facture validée'); this.load(); }, error: (e) => this.toast.error(errorMessage(e)) }));
   }
   remove() { confirm(this.dialog, { title: 'Supprimer', message: 'Supprimer ce brouillon ?', confirmLabel: 'Supprimer', danger: true }).subscribe((ok) => ok && this.api.delete(`/purchase-invoices/${this.id()}`).subscribe({ next: () => { this.toast.success('Supprimée'); this.router.navigate(['/purchase-invoices']); }, error: (e) => this.toast.error(errorMessage(e)) })); }
