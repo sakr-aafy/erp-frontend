@@ -61,7 +61,7 @@ export class AttachDialog {
           <tbody>@for (d of docs[group.key]; track d.id) {<tr><td><a [routerLink]="[paths[group.type], d.id]">{{ d.number ?? d.externalRef }}</a><small>{{ d.number ? d.externalRef : '' }}</small></td><td>{{ d.date | date: 'dd/MM/yyyy' : 'UTC' }}</td><td><span class="chip" [class.ok]="['validated', 'received', 'confirmed'].includes(d.status)">{{ status[d.status] ?? d.status }}</span></td>
             <td class="r">@if (group.type === 'receipt') {{{ d.quantity }}} @else {{{ d.amountMinor | amount: d.currency }}}@if (d.baseMinor !== null && d.currency !== baseCurrency()) {<small>{{ d.baseMinor | money }}</small>}</td>
             @if (group.type === 'invoice') {<td class="r">{{ d.exchangeRate ? (d.exchangeRate | rate) : '—' }}</td><td class="r">{{ d.paidMinor | amount: d.currency }}</td>}
-            <td class="r">@if (open() && auth.has('imports:update')) {<button mat-button type="button" (click)="detach(group.type, d)">Retirer</button>}</td></tr>}</tbody></table></div>}</div>}
+            <td class="r">@if (d.id === file().sourceInvoiceId) {<span class="chip info">Facture source</span>} @else if (open() && auth.has('imports:update')) {<button mat-button type="button" (click)="detach(group.type, d)">Retirer</button>}</td></tr>}</tbody></table></div>}</div>}
     } @else {<p class="muted">Les documents d’achat nécessitent la permission « Achats — consulter ».</p>}
     <div class="card sec" data-group="payments"><h3>Paiements et avances</h3>
       @if (view().payments === null) {<p class="muted">Les paiements nécessitent la permission « Trésorerie — consulter ».</p>}

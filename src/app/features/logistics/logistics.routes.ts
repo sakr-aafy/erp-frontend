@@ -66,7 +66,7 @@ export const INVENTORY_ROUTES: Routes = [list(INVENTORY_LIST),
   { path: 'new', ...guard('inventory:create'), loadComponent: () => import('./stock/transfers-inventory').then((m) => m.InventoryStart) },
   { path: ':id', loadComponent: () => import('./stock/transfers-inventory').then((m) => m.InventoryDetail) }];
 export const IMPORT_ROUTES: Routes = [list(IMPORT_LIST),
-  { path: 'new', ...guard('imports:create'), loadComponent: () => import('./imports/import-form').then((m) => m.ImportForm) },
+  { path: 'new', ...guard('imports:create'), loadComponent: () => import('./imports/import-from-invoice').then((m) => m.ImportFromInvoice) },
   { path: 'rates', loadComponent: () => import('./imports/exchange-rates').then((m) => m.ExchangeRates) },
   { path: ':id/edit', ...guard('imports:update'), loadComponent: () => import('./imports/import-form').then((m) => m.ImportForm) },
   { path: ':id', loadComponent: () => import('./imports/import-page').then((m) => m.ImportPage) }];

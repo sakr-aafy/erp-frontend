@@ -55,7 +55,7 @@ const TABS = [{ key: 'summary', label: 'Résumé', icon: 'summarize' }, { key: '
           @case ('fees') {<app-dossier-fees [fileId]="file().id" [file]="file()" [view]="view()" (changed)="reload()" />}
           @case ('documents') {<app-dossier-documents [fileId]="file().id" [file]="file()" [view]="view()" (changed)="reload()" />}
           @case ('activities') {<div class="card sec"><h3>Activités</h3>@if (!activities().length) {<app-empty-state icon="history" message="Aucune activité enregistrée." />}
-            @else {<ul class="log">@for (a of activities(); track $index) {<li><span>{{ a.at | date: 'dd/MM/yyyy HH:mm' }}</span><strong>{{ actions[a.action] ?? a.action }}</strong><span class="muted">{{ a.user }}@if (a.meta?.document) { · {{ a.meta.document }}}@if (a.meta?.version) { · version {{ a.meta.version }}}</span></li>}</ul>}</div>}
+            @else {<ul class="log">@for (a of activities(); track $index) {<li><span>{{ a.at | date: 'dd/MM/yyyy HH:mm' }}</span><strong>{{ actions[a.action] ?? a.action }}</strong><span class="muted">{{ a.user }}@if (a.meta?.document) { · {{ a.meta.document }}}@if (a.meta?.invoice) { · facture {{ a.meta.invoice }}}@if (a.meta?.receipts) { · réceptions {{ a.meta.receipts }}}@if (a.meta?.orders) { · commandes {{ a.meta.orders }}}@if (a.meta?.version) { · version {{ a.meta.version }}}</span></li>}</ul>}</div>}
           @default {
             @if (view().summary; as s) {
               <div class="kpis">
