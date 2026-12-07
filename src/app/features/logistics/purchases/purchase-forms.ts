@@ -203,7 +203,7 @@ interface SourceLine { orderLineId?: string; invoiceLineId?: string; productId: 
               <td><textarea rows="1" formControlName="serials" aria-label="Numéros de série" placeholder="un par ligne"></textarea>@if (info.get(g)?.hasSerial) {<small class="muted">Article suivi par numéro de série : à saisir, un par unité acceptée</small>}</td>
               <td><button mat-icon-button type="button" (click)="rows.removeAt(i)" aria-label="Retirer la ligne"><app-icon name="delete" /></button></td></tr>}</tbody></table></div>}
           @if (mode() === 'direct') {<mat-form-field appearance="outline" subscriptSizing="dynamic" class="picker"><mat-label>Ajouter un article du catalogue</mat-label><app-icon matPrefix name="search" />
-            <input matInput [formControl]="search" [matAutocomplete]="pa" placeholder="Référence ou désignation" />
+            <input matInput [formControl]="search" [matAutocomplete]="pa" placeholder="Référence ou désignation" (focus)="search.updateValueAndValidity()" (click)="search.updateValueAndValidity()" />
             <mat-autocomplete #pa="matAutocomplete" (optionSelected)="addProduct($event.option.value)">@for (p of options(); track p.id) {<mat-option [value]="p">{{ p.reference }} — {{ p.name }}</mat-option>}</mat-autocomplete></mat-form-field>}
           <p class="muted small">Reçu physiquement = accepté + refusé + endommagé. Seul l’accepté entre en stock ; le reste demeure à recevoir. L’entrée a lieu à la validation.</p></div>
         <div class="card sec"><mat-form-field appearance="outline" style="width:100%" subscriptSizing="dynamic"><mat-label>Observations</mat-label><textarea matInput rows="2" formControlName="notes"></textarea></mat-form-field></div>
@@ -253,7 +253,7 @@ export class ReceiptForm {
   ngOnInit() {
     this.ref.load$().subscribe(() => { if (!this.form.controls.currency.value) this.form.controls.currency.setValue(this.ref.baseCurrency()); });
     this.form.controls.warehouseId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((v) => this.selectedWarehouse.set(v));
-    this.search.valueChanges.pipe(debounceTime(250), switchMap((v) => (v.length ? this.api.get('/products', { q: v, limit: 10, active: 'true' }) : of(null))), takeUntilDestroyed(this.destroy)).subscribe((r) => { if (r) this.options.set(r.items); });
+    this.search.valueChanges.pipe(debounceTime(250), switchMap((v) => this.api.get('/products', { ...(v.length && { q: v }), limit: v.length ? 10 : 50, active: 'true' })), takeUntilDestroyed(this.destroy)).subscribe((r) => { if (r) this.options.set(r.items); });
     this.api.get('/warehouses').subscribe((w) => { this.warehouses.set(w.filter((x: { isActive: boolean }) => x.isActive)); const d = w.find((x: { isDefault: boolean }) => x.isDefault); if (d && !this.form.controls.warehouseId.value) this.form.controls.warehouseId.setValue(d.id); else this.selectedWarehouse.set(this.form.controls.warehouseId.value); });
     this.units.load(() => this.rows.controls.forEach((g) => g.controls.quantity.updateValueAndValidity()));
     const id = this.id();

@@ -157,7 +157,7 @@ type SaleArticle = Pick<CatalogArticle, 'id' | 'reference' | 'name' | 'salePrice
                 </tr>}</tbody></table></div>
             <div class="add">
               <mat-form-field appearance="outline" subscriptSizing="dynamic" style="flex:1;min-width:260px"><mat-label>Ajouter un article du catalogue</mat-label><app-icon matPrefix name="search" />
-                <input matInput [formControl]="productCtrl" [matAutocomplete]="pa" placeholder="Référence ou désignation" />
+                <input matInput [formControl]="productCtrl" [matAutocomplete]="pa" placeholder="Référence ou désignation" (focus)="productCtrl.updateValueAndValidity()" (click)="productCtrl.updateValueAndValidity()" />
                 <mat-autocomplete #pa="matAutocomplete" (optionSelected)="addProduct($event.option.value)">@for (p of productOptions(); track p.id) {<mat-option [value]="p">{{ p.reference }} — {{ p.name }} <small class="muted">{{ p.salePriceMinor | money }}</small></mat-option>}</mat-autocomplete></mat-form-field>
               <button mat-stroked-button type="button" (click)="addFree()"><app-icon name="add" />Ligne libre</button>
             </div>
@@ -382,7 +382,7 @@ export class DocForm {
     // La précision des quantités dépend des unités : revalidation à leur arrivée
     this.units.load(() => { for (const g of this.lines.controls) g.controls.quantity.updateValueAndValidity(); });
     this.header.controls.syncDiscount.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((v) => this.applySync(v));
-    this.productCtrl.valueChanges.pipe(debounceTime(250), switchMap((v) => (v.length >= 1 ? this.svc.products(v) : of(null))), takeUntilDestroyed(this.destroy)).subscribe((r) => { if (r) this.productOptions.set(r.items); });
+    this.productCtrl.valueChanges.pipe(debounceTime(250), switchMap((v) => this.svc.products(v, v.length ? 10 : 50)), takeUntilDestroyed(this.destroy)).subscribe((r) => { if (r) this.productOptions.set(r.items); });
     this.form.valueChanges.pipe(debounceTime(400), takeUntilDestroyed(this.destroy)).subscribe(() => this.recalc());
     if (this.kind() === 'invoices') this.fiscal.withholdingTypes().subscribe((w) => this.withholdingTypes.set(w));
     const id = this.id();

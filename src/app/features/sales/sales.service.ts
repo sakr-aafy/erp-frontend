@@ -57,5 +57,5 @@ export class SalesService {
   cancelPayment(id: string, reason: string) { return this.http.post<PaymentDto>(`${this.api}/invoices/payments/${id}/cancel`, { reason }); }
   creditNote(invoiceId: string, body: { reason: string; effect: CreditEffect; lines?: { sourceLineId: string; quantity: number }[] }) { return this.http.post<SalesDoc>(`${this.api}/invoices/${invoiceId}/credit-note`, body); }
   customer(id: string) { return this.http.get<Customer2>(`${this.api}/customers/${id}`); }
-  products(q: string) { return this.http.get<Page<{ id: string; reference: string; name: string; salePriceMinor: number; vatRateCode: string; unitCode: string | null; kind: string; quantityDecimals?: number }>>(`${this.api}/products`, { params: { q, limit: 10, active: 'true' } }); }
+  products(q: string, limit = 10) { return this.http.get<Page<{ id: string; reference: string; name: string; salePriceMinor: number; vatRateCode: string; unitCode: string | null; kind: string; quantityDecimals?: number }>>(`${this.api}/products`, { params: { ...(q && { q }), limit, active: 'true' } }); }
 }

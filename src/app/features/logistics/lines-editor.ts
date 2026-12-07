@@ -44,7 +44,7 @@ export type LineGroup = ReturnType<typeof lineGroup>;
           @if (opts().amounts; as amounts) {<td class="r nw line-ht">{{ amounts(g)?.ht ?? '—' }}</td><td class="r nw line-ttc">{{ amounts(g)?.ttc ?? '—' }}</td>}
           <td><button mat-icon-button type="button" (click)="array().removeAt(i)" aria-label="Retirer la ligne"><app-icon name="delete" /></button></td></tr>}</tbody></table></div>
     <mat-form-field appearance="outline" subscriptSizing="dynamic" style="width:100%;max-width:520px;margin-top:12px"><mat-label>Ajouter un article du catalogue</mat-label><app-icon matPrefix name="search" />
-      <input matInput [formControl]="search" [matAutocomplete]="pa" placeholder="Référence ou désignation" />
+      <input matInput [formControl]="search" [matAutocomplete]="pa" placeholder="Référence ou désignation" (focus)="search.updateValueAndValidity()" (click)="search.updateValueAndValidity()" />
       <mat-autocomplete #pa="matAutocomplete" (optionSelected)="add($event.option.value)">@for (p of options(); track p.id) {<mat-option [value]="p">{{ p.reference }} — {{ p.name }}</mat-option>}</mat-autocomplete></mat-form-field>
     @if (opts().freeLine && !opts().locked) {<button mat-stroked-button type="button" class="free" (click)="addFree()"><app-icon name="add" />Ligne libre (service, frais)</button>}`,
   styles: `.lines{width:100%;border-collapse:collapse;min-width:640px}.lines th,.lines td{padding:6px 8px;border-bottom:1px solid var(--erp-border);text-align:left;vertical-align:middle}.lines th{color:var(--muted);font-weight:500;font-size:13px}.r{text-align:right!important}
@@ -61,7 +61,7 @@ export class LinesEditor {
   vatLabel = (g: LineGroup) => { const v = this.meta().get(g)?.vat; return v ? `(article : ${v})` : '(article)'; };
   private setMeta(g: LineGroup, m: { unit?: string; vat?: string; notice?: string | null }) { const next = new Map(this.meta()); const cur = { ...next.get(g), ...m } as { unit?: string; vat?: string; notice?: string }; if (!cur.notice) delete cur.notice; next.set(g, cur); this.meta.set(next); }
   private lock = effect(() => { if (this.opts().locked) this.search.disable({ emitEvent: false }); else this.search.enable({ emitEvent: false }); });
-  constructor() { this.search.valueChanges.pipe(debounceTime(250), switchMap((v) => (v.length ? this.api.get('/products', { q: v, limit: 10, active: 'true' }) : of(null))), takeUntilDestroyed()).subscribe((r) => { if (r) this.options.set(r.items); }); }
+  constructor() { this.search.valueChanges.pipe(debounceTime(250), switchMap((v) => this.api.get('/products', { ...(v.length && { q: v }), limit: v.length ? 10 : 50, active: 'true' })), takeUntilDestroyed()).subscribe((r) => { if (r) this.options.set(r.items); }); }
   addFree() { this.array().push(lineGroup(this.fb, { discountPct: this.opts().defaultDiscount ?? 0 })); }
   /** Sélection d'un article : référence, désignation, unité, quantité 1, prix d'achat de la fiche dans la devise du document, TVA de l'article. */
   add(p: CatalogArticle) {
@@ -87,7 +87,7 @@ export class LinesEditor {
   selector: 'app-party-picker',
   imports: [ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatAutocompleteModule],
   template: `<mat-form-field appearance="outline" style="width:100%"><mat-label>{{ label() }}</mat-label>
-    <input matInput [formControl]="ctrl" [matAutocomplete]="a" [readonly]="readonly()" />
+    <input matInput [formControl]="ctrl" [matAutocomplete]="a" [readonly]="readonly()" (focus)="openList()" (click)="openList()" />
     <mat-autocomplete #a="matAutocomplete" [displayWith]="show" (optionSelected)="picked.emit($event.option.value.id)">@for (o of options(); track o.id) {<mat-option [value]="o">{{ o.name }} <small class="muted">{{ o.taxId }}</small></mat-option>}</mat-autocomplete></mat-form-field>`,
 })
 export class PartyPicker {
@@ -96,6 +96,8 @@ export class PartyPicker {
   picked = output<string>();
   private api = inject(Api); ctrl = new FormControl<string | { id: string; name: string }>('', { nonNullable: true }); options = signal<{ id: string; name: string; taxId: string | null }[]>([]);
   show = (o: { name: string } | string | null) => (typeof o === 'string' ? o : o?.name ?? '');
-  constructor() { this.ctrl.valueChanges.pipe(debounceTime(250), switchMap((v) => (typeof v === 'string' && v.length ? this.api.get(this.endpoint(), { q: v, limit: 10, status: 'active', ...this.extra() }) : of(null))), takeUntilDestroyed()).subscribe((r) => { if (r) this.options.set(r.items); }); }
+  constructor() { this.ctrl.valueChanges.pipe(debounceTime(250), switchMap((v) => (typeof v === 'string' ? this.api.get(this.endpoint(), { ...(v.length && { q: v }), limit: v.length ? 10 : 50, status: 'active', ...this.extra() }) : of(null))), takeUntilDestroyed()).subscribe((r) => { if (r) this.options.set(r.items); }); }
+  /** Au clic dans le champ : la liste s'ouvre (50 premiers), sans attendre la saisie. */
+  openList() { if (this.readonly() || this.options().length) return; this.api.get<{ items: { id: string; name: string; taxId: string | null }[] }>(this.endpoint(), { limit: 50, status: 'active', ...this.extra() }).subscribe((r) => this.options.set(r.items)); }
   constructor2 = effect(() => { const i = this.initial(); if (i) this.ctrl.setValue(i, { emitEvent: false }); });
 }
