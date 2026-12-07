@@ -16,7 +16,7 @@ import { AddressSnapshot } from '../../shared/models/api.models';
 import { prompt } from '../../shared/components/prompt-dialog';
 import { Skeleton } from '../../shared/components/skeleton';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
-import { PaymentDialog } from './payment-dialog';
+import { ReceiptDialog } from '../payments/receipt-dialog';
 import { openInvoiceAllocation } from '../payments/invoice-allocation-dialog';
 import { BlValidateDialog } from './bl-validate-dialog';
 import { BL_BILLING_LABELS, CREDIT_EFFECTS, DOC_CONFIG, DocConfig, DocKind, PAYMENT_METHOD_LABELS, PaymentDto, PrintedCustomer, PROGRESS_LABELS, SalesDoc, STATUS_LABELS, WarehouseOption } from './sales.models';
@@ -197,7 +197,7 @@ export class DocDetail {
     return null;
   }
   private collectable(d: SalesDoc) { return this.kind() === 'invoices' && d.status === 'validated' && d.type === 'invoice' && (d.balanceDueMinor ?? 0) > 0 && this.can('update'); }
-  private receive(d: SalesDoc) { this.dialog.open(PaymentDialog, { data: { invoiceId: d.id, number: d.number, dueMinor: d.balanceDueMinor, availableMinor: this.available() ?? 0 } }).afterClosed().subscribe((r) => { if (r) { this.toast.success('Encaissement enregistré'); this.load(); } }); }
+  private receive(d: SalesDoc) { this.dialog.open(ReceiptDialog, { data: { customerId: d.customerId, customerName: d.customer.name, invoiceId: d.id, availableMinor: this.available() ?? 0 }, maxWidth: '96vw' }).afterClosed().subscribe((r) => { if (r) { this.toast.success(`Encaissement ${r.number} enregistré`); this.load(); } }); }
   private allocate(d: SalesDoc) { openInvoiceAllocation(this.dialog, d.id).subscribe((r) => { if (!r) return; if (r.invoice) this.toast.success('Affectation enregistrée'); this.load(); }); }
   actions() {
     const d = this.d()!; const k = this.kind(); const out: { label: string; icon: string; color?: string; run: () => void }[] = [];

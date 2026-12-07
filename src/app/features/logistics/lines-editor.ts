@@ -10,6 +10,7 @@ import { debounceTime, of, switchMap } from 'rxjs';
 import { Api } from '../../core/services/api.service';
 import { ReferenceDataService } from '../../core/services/reference-data.service';
 import { DecimalInput } from '../../shared/directives/decimal-input.directive';
+import { purchasePrice, purchasePriceNotice, type CatalogArticle } from '../../shared/utils/article-pricing';
 import { MAX_DECIMALS, quantityError, quantityValidator } from '../../shared/utils/quantity';
 
 export interface LineOpts { price?: boolean; discount?: boolean; vat?: boolean; serials?: boolean; priceDecimals?: number; priceLabel?: string; forbidFree?: boolean; /** Remise proposée sur une nouvelle ligne (remise habituelle du fournisseur). */ defaultDiscount?: number;
@@ -34,11 +35,11 @@ export type LineGroup = ReturnType<typeof lineGroup>;
         @for (g of array().controls; track $index; let i = $index) {<tr [formGroup]="g">
           @if (opts().positions) {<td class="pos">{{ (i + 1) * 10 }}</td><td class="ref">{{ g.controls.reference.value || '—' }}</td>}
           <td><input class="w" formControlName="designation" aria-label="Désignation" [readonly]="!!g.controls.productId.value" />@if (!opts().positions && g.controls.reference.value) {<small class="muted">{{ g.controls.reference.value }}</small>}@if (opts().note?.(g); as n) {<small class="from">{{ n }}</small>}</td>
-          <td class="r"><input appDecimal class="q" formControlName="quantity" aria-label="Quantité" [class.bad]="g.controls.quantity.invalid" />@if (g.controls.quantity.invalid) {<small class="need" role="alert">{{ qtyError(g.controls.quantity) }}</small>}</td>
+          <td class="r"><input appDecimal class="q" formControlName="quantity" aria-label="Quantité" [class.bad]="g.controls.quantity.invalid" />@if (meta().get(g)?.unit; as u) {<small class="muted">{{ u }}</small>}@if (g.controls.quantity.invalid) {<small class="need" role="alert">{{ qtyError(g.controls.quantity) }}</small>}</td>
           @if (opts().price) {<td class="r"><input class="p" type="number" min="0" [step]="1 / 10 ** dec()" formControlName="unitPrice" aria-label="Prix unitaire" />
-            @if (manual().has(g) && g.controls.unitPrice.value === null) {<small class="need" role="status">Prix à saisir (aucun taux réel {{ manual().get(g) }})</small>}</td>}
+            @if (meta().get(g)?.notice; as n) {<small class="need" role="status">{{ n }}</small>}</td>}
           @if (opts().discount) {<td class="r"><input class="d" type="number" min="0" max="100" step="0.01" formControlName="discountPct" aria-label="Remise %" /></td>}
-          @if (opts().vat) {<td><select formControlName="vatCode" aria-label="Code TVA"><option value="">(article)</option>@for (v of ref.vatRates(); track v.code) {<option [value]="v.code">{{ v.code }}</option>}</select></td>}
+          @if (opts().vat) {<td><select formControlName="vatCode" aria-label="Code TVA"><option value="">{{ vatLabel(g) }}</option>@for (v of ref.vatRates(); track v.code) {<option [value]="v.code">{{ v.code }}</option>}</select></td>}
           @if (opts().serials) {<td><textarea rows="1" formControlName="serials" placeholder="un par ligne (si article suivi par série)" aria-label="Numéros de série"></textarea></td>}
           @if (opts().amounts; as amounts) {<td class="r nw line-ht">{{ amounts(g)?.ht ?? '—' }}</td><td class="r nw line-ttc">{{ amounts(g)?.ttc ?? '—' }}</td>}
           <td><button mat-icon-button type="button" (click)="array().removeAt(i)" aria-label="Retirer la ligne"><app-icon name="delete" /></button></td></tr>}</tbody></table></div>
@@ -54,22 +55,26 @@ export class LinesEditor {
   private api = inject(Api); ref = inject(ReferenceDataService); private fb = inject(FormBuilder);
   qtyError = quantityError;
   dec = computed(() => this.opts().priceDecimals ?? this.ref.decimals());
-  search = new FormControl('', { nonNullable: true }); options = signal<{ id: string; reference: string; name: string; purchasePriceMinor: number | null; salePriceMinor: number; vatRateCode: string; purchaseCurrency?: string | null; purchasePriceForeignMinor?: number | null; quantityDecimals?: number }[]>([]);
-  /** Lignes sans prix proposé (article acheté en devise, sans taux réel) : devise concernée. */
-  manual = signal(new Map<LineGroup, string>());
+  search = new FormControl('', { nonNullable: true }); options = signal<CatalogArticle[]>([]);
+  /** Informations de la fiche article affichées sur la ligne : unité, TVA de l'article, avertissement de prix. */
+  meta = signal(new Map<LineGroup, { unit?: string; vat?: string; notice?: string }>());
+  vatLabel = (g: LineGroup) => { const v = this.meta().get(g)?.vat; return v ? `(article : ${v})` : '(article)'; };
+  private setMeta(g: LineGroup, m: { unit?: string; vat?: string; notice?: string | null }) { const next = new Map(this.meta()); const cur = { ...next.get(g), ...m } as { unit?: string; vat?: string; notice?: string }; if (!cur.notice) delete cur.notice; next.set(g, cur); this.meta.set(next); }
   private lock = effect(() => { if (this.opts().locked) this.search.disable({ emitEvent: false }); else this.search.enable({ emitEvent: false }); });
   constructor() { this.search.valueChanges.pipe(debounceTime(250), switchMap((v) => (v.length ? this.api.get('/products', { q: v, limit: 10, active: 'true' }) : of(null))), takeUntilDestroyed()).subscribe((r) => { if (r) this.options.set(r.items); }); }
   addFree() { this.array().push(lineGroup(this.fb, { discountPct: this.opts().defaultDiscount ?? 0 })); }
-  add(p: { id: string; reference: string; name: string; purchasePriceMinor: number | null; vatRateCode: string; purchaseCurrency?: string | null; purchasePriceForeignMinor?: number | null; quantityDecimals?: number }) {
-    const inBase = !!this.opts().price && !this.opts().priceDecimals; // prix attendu dans la devise de base
-    const group = lineGroup(this.fb, { productId: p.id, reference: p.reference, designation: p.name, unitPrice: inBase && p.purchasePriceMinor !== null ? this.ref.fromMinor(p.purchasePriceMinor) : this.opts().currency && p.purchaseCurrency === this.opts().currency && p.purchasePriceForeignMinor ? this.ref.fromMinor(p.purchasePriceForeignMinor, this.dec()) : this.opts().currency ? (null as unknown as number) : 0, discountPct: this.opts().defaultDiscount ?? 0, vatCode: '', ...(p.quantityDecimals !== undefined && { precision: p.quantityDecimals }) });
-    if (inBase && p.purchasePriceMinor === null && p.purchaseCurrency) {
+  /** Sélection d'un article : référence, désignation, unité, quantité 1, prix d'achat de la fiche dans la devise du document, TVA de l'article. */
+  add(p: CatalogArticle) {
+    const o = this.opts(); const base = this.ref.baseCurrency(); const doc = o.currency || base;
+    const price = o.price ? purchasePrice(p, doc, base) : null;
+    const group = lineGroup(this.fb, { productId: p.id, reference: p.reference, designation: p.name, unitPrice: (price?.minor ? this.ref.fromMinor(price.minor, this.dec()) : price ? (null as unknown as number) : 0), discountPct: o.defaultDiscount ?? 0, vatCode: '', ...(p.quantityDecimals !== undefined && { precision: p.quantityDecimals }) });
+    if (price && !price.minor) group.controls.unitPrice.setValue(null as unknown as number); // aucun prix proposé : champ vide (jamais 0 par défaut), à saisir
+    this.setMeta(group, { ...(p.unitCode && { unit: p.unitCode }), ...(p.vatRateCode && { vat: p.vatRateCode }), notice: price ? purchasePriceNotice(price) : null });
+    if (price?.state === 'rate') {
       // Le taux estimatif de la fiche n'est jamais proposé : prix au taux RÉEL du jour, sinon à saisir
-      group.controls.unitPrice.setValue(null as unknown as number);
-      const ask = () => this.manual.set(new Map(this.manual()).set(group, p.purchaseCurrency!));
       this.api.get<{ unitPriceMinor: number | null }>(`/products/${p.id}/real-purchase-price`).subscribe({
-        next: (r) => { if (r.unitPriceMinor === null) ask(); else if (group.controls.unitPrice.value === null) group.controls.unitPrice.setValue(this.ref.fromMinor(r.unitPriceMinor)); },
-        error: ask,
+        next: (r) => { if (r.unitPriceMinor === null) return; if (group.controls.unitPrice.value === null) group.controls.unitPrice.setValue(this.ref.fromMinor(r.unitPriceMinor, this.dec())); this.setMeta(group, { notice: null }); },
+        error: () => undefined,
       });
     }
     this.array().push(group);

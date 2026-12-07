@@ -94,7 +94,7 @@ export class InvoiceAllocationDialog {
   }
   newReceipt() {
     const t = this.target()!;
-    this.dialog.open(ReceiptDialog, { data: { customerId: t.customerId, customerName: t.customerName }, maxWidth: '96vw' }).afterClosed().subscribe((r) => { if (r) { this.changed = true; this.toast.success(`Encaissement ${r.number} enregistré`); this.load(); } });
+    this.dialog.open(ReceiptDialog, { data: { customerId: t.customerId, customerName: t.customerName, invoiceId: t.invoice.id }, maxWidth: '96vw' }).afterClosed().subscribe((r) => { if (r) { this.changed = true; this.toast.success(`Encaissement ${r.number} enregistré`); this.load(); } });
   }
   close() { this.dlg.close(this.changed ? { changed: true } : undefined); }
   save() {

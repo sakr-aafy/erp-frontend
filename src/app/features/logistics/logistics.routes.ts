@@ -17,7 +17,7 @@ const byType = { key: 'purchaseType', label: 'Type d’achat', options: [{ value
 const typeColumn = { label: 'Type', value: (r: { purchaseType?: string | null }) => TYPE[r.purchaseType ?? ''] ?? '—' };
 
 export const RECEIPT_LIST: ListConfig = { title: 'Réceptions de marchandises', subtitle: 'Les quantités acceptées entrent en stock à la validation ; aucune dette n’est créée', endpoint: '/goods-receipts', permission: 'purchases:view', createPermission: 'purchases:create', createLabel: 'Nouvelle réception', createRoute: '/goods-receipts/new',
-  rowRoute: (r) => ['/goods-receipts', r.id], statuses: statuses(['draft', 'validated']), emptyIcon: 'move_to_inbox', filter: byType, headerLinks: [{ label: 'Facturer des réceptions', icon: 'receipt', route: '/purchase-invoices/from-receipts' }, ...others('/goods-receipts')], searchPlaceholder: 'N°, BL fournisseur ou fournisseur',
+  rowRoute: (r) => ['/goods-receipts', r.id], statuses: statuses(['draft', 'validated']), emptyIcon: 'move_to_inbox', filter: byType, headerLinks: [{ label: 'Facturer des réceptions', icon: 'receipt', route: '/purchase-invoices/from-receipts' }, ...others('/goods-receipts'), { label: 'Réception depuis des commandes', icon: 'inventory_2', route: '/goods-receipts/from-orders' }], searchPlaceholder: 'N°, BL fournisseur ou fournisseur',
   columns: [{ label: 'N°', value: (r) => r.number }, { label: 'Fournisseur', value: (r) => r.supplier?.name }, { label: 'Date', value: (r) => r.receiptDate, type: 'date' }, typeColumn, { label: 'Origine', value: (r) => (r.importFileId ? 'Importation' : r.purchaseInvoiceId ? 'Facture' : r.purchaseOrderId ? 'Commande' : 'Directe') },
     { label: 'Accepté', value: (r) => qtyText(r.acceptedQty), type: 'qty' }, { label: 'À facturer', value: (r) => (r.status === 'validated' && !r.importFileId ? qtyText(r.toInvoiceQty) : '—'), type: 'qty' }, { label: 'Statut', value: st, type: 'chip', chip: chip(['validated']) }] };
 export const PINV_LIST: ListConfig = { title: 'Factures d’achat', subtitle: 'La validation crée la dette ; le stock n’augmente qu’à la réception', endpoint: '/purchase-invoices', permission: 'purchases:view', createPermission: 'purchases:create', createLabel: 'Facture directe', createRoute: '/purchase-invoices/new',
@@ -44,6 +44,7 @@ export const ORDER_ROUTES: Routes = [{ path: '', loadComponent: () => import('..
   { path: ':id/edit', ...guard('purchases:update'), loadComponent: () => import('./purchases/purchase-forms').then((m) => m.OrderForm) },
   { path: ':id', loadComponent: () => import('./purchases/purchase-details').then((m) => m.OrderDetail) }];
 export const RECEIPT_ROUTES: Routes = [list(RECEIPT_LIST),
+  { path: 'from-orders', ...guard('purchases:create'), loadComponent: () => import('../purchases/receivable-orders-page').then((m) => m.ReceivableOrdersPage) },
   { path: 'new', ...guard('purchases:create'), loadComponent: () => import('./purchases/purchase-forms').then((m) => m.ReceiptForm) },
   { path: ':id/edit', ...guard('purchases:update'), loadComponent: () => import('./purchases/purchase-forms').then((m) => m.ReceiptForm) },
   { path: ':id', loadComponent: () => import('./purchases/purchase-details').then((m) => m.ReceiptDetail) }];

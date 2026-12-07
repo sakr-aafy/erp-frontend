@@ -31,8 +31,8 @@ export const NAV: NavGroup[] = [
     title: 'Achats', icon: 'shopping_cart',
     items: [
       { label: 'Commandes fournisseurs', icon: 'shopping_cart', route: '/purchase-orders', permission: 'purchases:view' },
-      { label: 'Factures d’achat', icon: 'receipt_long', route: '/purchase-invoices', permission: 'purchases:view' },
       { label: 'Réceptions', icon: 'move_to_inbox', route: '/goods-receipts', permission: 'purchases:view' },
+      { label: 'Factures d’achat', icon: 'receipt_long', route: '/purchase-invoices', permission: 'purchases:view' },
       { label: 'Importations', icon: 'flight_land', route: '/imports', permission: 'imports:view' },
       { label: 'Taux de change', icon: 'currency_exchange', route: '/imports/rates', permission: 'imports:view' },
     ],
@@ -84,5 +84,5 @@ export const NAV: NavGroup[] = [
 /** Libellés des segments d'URL secondaires (fil d'Ariane). */
 export const SEGMENT_LABELS: Record<string, string> = {
   new: 'Nouveau', edit: 'Modifier', 'from-deliveries': 'Facturer des BL', movements: 'Mouvements', warehouses: 'Magasins', events: 'Événements', categories: 'Catégories', catalog: 'Catalogue', reconciliation: 'Rapprochement bancaire',
-  'supplier-payments': 'Règlements fournisseurs', 'from-receipts': 'Facturer des réceptions', payments: 'Paiement', 'purchase-payments': 'Paiement fournisseur', machines: 'Machines', 'sales-by-period': 'Ventes par période', rates: 'Taux de change', import: 'Import', 'change-password': 'Mot de passe',
+  'supplier-payments': 'Règlements fournisseurs', 'from-receipts': 'Facturer des réceptions', 'from-orders': 'Réception depuis des commandes', payments: 'Paiement', 'purchase-payments': 'Paiement fournisseur', machines: 'Machines', 'sales-by-period': 'Ventes par période', rates: 'Taux de change', import: 'Import', 'change-password': 'Mot de passe',
 };

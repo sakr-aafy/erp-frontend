@@ -1,3 +1,4 @@
+import { salePrice, saleWarnings, type CatalogArticle } from '../../shared/utils/article-pricing';
 import { ChangeDetectorRef, Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -41,6 +42,7 @@ const PRESET_TERMS = ['Comptant', '30 jours', '60 jours'];
 const iso = (d?: string | Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : '');
 const addDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 
+type SaleArticle = Pick<CatalogArticle, 'id' | 'reference' | 'name' | 'salePriceMinor' | 'vatRateCode' | 'unitCode' | 'quantityDecimals' | 'minSalePriceMinor' | 'maxDiscountPct'>;
 @Component({
   selector: 'app-doc-form',
   imports: [QtyPipe, AddressSelect, CustomerSearch, DecimalInput, MatCheckboxModule, ReactiveFormsModule, RouterLink, MatFormFieldModule, MatInputModule, MatSelectModule, MatButtonModule, Icon, MatAutocompleteModule, PageHeader, Skeleton, MoneyPipe, ArticleSearch, CdkDropList, CdkDrag, CdkDragHandle],
@@ -124,7 +126,7 @@ const addDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString()
                   <td class="ref">{{ g.controls.reference.value || '—' }}</td>
                   <td><input class="w" formControlName="designation" placeholder="Désignation" aria-label="Désignation" /></td>
                   <td class="r"><input appDecimal clearOnFocus class="q" formControlName="quantity" aria-label="Quantité" [class.bad]="g.controls.quantity.invalid" />@if (g.controls.quantity.invalid) {<small class="err-t" role="alert">{{ qtyError(g.controls.quantity) }}</small>} @else if (g.controls.unit.value) {<small class="muted">{{ g.controls.unit.value }}</small>}</td>
-                  <td class="r"><input class="p" type="number" min="0" [step]="1 / 10 ** ref.decimals()" formControlName="unitPrice" aria-label="Prix unitaire" /></td>
+                  <td class="r"><input class="p" type="number" min="0" [step]="1 / 10 ** ref.decimals()" formControlName="unitPrice" aria-label="Prix unitaire" />@for (w of lineWarnings(g); track w) {<small class="warn" role="status">{{ w }}</small>}</td>
                   <td class="r"><input appDecimal clearOnFocus class="d" formControlName="discountPct" aria-label="Remise %" [readOnly]="syncOn()" [class.locked]="syncOn()" [attr.title]="syncOn() ? 'Fixée par la remise globale' : null" [class.bad]="g.controls.discountPct.invalid" />@if (g.controls.discountPct.invalid) {<small class="err-t" role="alert">{{ discError(g.controls.discountPct) }}</small>}</td>
                   <td><select formControlName="vatCode" aria-label="Code TVA"><option value="">—</option>@for (v of ref.vatRates(); track v.code) {<option [value]="v.code">{{ v.code }} ({{ vatText(v) }})</option>}</select></td>
                   <td class="r total">{{ lineTotals().get(g) | money }}</td>
@@ -147,7 +149,7 @@ const addDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString()
                 <tr [formGroupName]="i">
                   <td><input class="w" formControlName="designation" placeholder="Désignation" aria-label="Désignation" />@if (g.controls.reference.value) {<small class="muted">{{ g.controls.reference.value }}</small>}</td>
                   <td class="r"><input appDecimal class="q" formControlName="quantity" aria-label="Quantité" [class.bad]="g.controls.quantity.invalid" />@if (g.controls.quantity.invalid) {<small class="err-t" role="alert">{{ qtyError(g.controls.quantity) }}</small>}</td>
-                  <td class="r"><input class="p" type="number" min="0" [step]="1 / 10 ** ref.decimals()" formControlName="unitPrice" aria-label="Prix unitaire" /></td>
+                  <td class="r"><input class="p" type="number" min="0" [step]="1 / 10 ** ref.decimals()" formControlName="unitPrice" aria-label="Prix unitaire" />@for (w of lineWarnings(g); track w) {<small class="warn" role="status">{{ w }}</small>}</td>
                   <td class="r"><input appDecimal class="d" formControlName="discountPct" aria-label="Remise %" [readOnly]="syncOn()" [class.locked]="syncOn()" [class.bad]="g.controls.discountPct.invalid" />@if (g.controls.discountPct.invalid) {<small class="err-t" role="alert">{{ discError(g.controls.discountPct) }}</small>}</td>
                   <td><select formControlName="vatCode" aria-label="Code TVA"><option value="">—</option>@for (v of ref.vatRates(); track v.code) {<option [value]="v.code">{{ v.code }} ({{ vatText(v) }})</option>}</select></td>
                   <td class="r">{{ preview()?.lines?.[i]?.netHtMinor | money }}</td>
@@ -211,7 +213,7 @@ const addDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString()
           <button mat-flat-button color="primary" [disabled]="saving()">{{ kind() === 'invoices' ? 'Enregistrer le brouillon' : 'Enregistrer' }}</button></div>
       </form>}
     </div>`,
-  styles: `.sec{margin-bottom:16px}.delivery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px;align-items:start}.full{width:100%}.terms-text{margin-top:12px}
+  styles: `.warn{display:block;font-size:11px;color:var(--accent-ink);margin-top:4px;max-width:160px;text-align:left}.sec{margin-bottom:16px}.delivery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px;align-items:start}.full{width:100%}.terms-text{margin-top:12px}
     .warn{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:var(--r-md);background:var(--accent-50);border:1px solid var(--accent-300);color:var(--accent-ink)}h3{margin:0 0 12px;font-size:16px}.err{color:var(--danger);margin-bottom:16px}.err-t{color:var(--danger)}
     .lines{width:100%;border-collapse:collapse;min-width:720px}.lines th,.lines td{padding:6px 8px;border-bottom:1px solid var(--erp-border);text-align:left;vertical-align:middle}.lines th{color:var(--muted);font-weight:500;font-size:13px}.r{text-align:right!important}
     .wh{width:min(360px,100%);margin-bottom:12px}.src{min-width:900px}.src .what{min-width:180px}.lines.src small,.lines td small.muted{display:block;font-size:11px}.draft{color:var(--accent-ink)}tr.unpicked td{opacity:.55}.stock-t{display:block;font-size:11px;color:var(--accent-ink);white-space:normal}.sn small{display:block;max-width:220px;overflow-wrap:anywhere}.locked-total{display:flex;justify-content:flex-end;gap:16px;margin-top:12px;font-size:15px}.locked-total strong{color:var(--brand)}
@@ -233,7 +235,7 @@ export class DocForm {
 
   customerId = signal(''); lockedCustomer = signal(false);
   customerSel = signal<{ id?: string; name: string } | null>(null); customerError = signal('');
-  productCtrl = new FormControl('', { nonNullable: true }); productOptions = signal<{ id: string; reference: string; name: string; salePriceMinor: number; vatRateCode: string; unitCode: string | null; quantityDecimals?: number }[]>([]);
+  productCtrl = new FormControl('', { nonNullable: true }); productOptions = signal<SaleArticle[]>([]);
   withholdingTypes = signal<{ code: string; ratePct: number; base: string }[]>([]);
 
   lines = this.fb.array<ReturnType<DocForm['lineGroup']>>([]);
@@ -348,13 +350,22 @@ export class DocForm {
   /** Article choisi : référence, désignation, unité, prix de vente HT et TVA repris de sa fiche. */
   pickArticle(v: ArticleSearchValue) {
     if (!v.product) return;
-    this.products.get(v.product.id).subscribe({ next: (p) => this.addProduct({ id: p.id, reference: p.reference, name: p.name, salePriceMinor: p.salePriceMinor, vatRateCode: p.vatRateCode, unitCode: p.unitCode, quantityDecimals: p.quantityDecimals }), error: (e) => this.toast.error(errorMessage(e)) });
+    this.products.get(v.product.id).subscribe({ next: (p) => this.addProduct({ id: p.id, reference: p.reference, name: p.name, salePriceMinor: p.salePriceMinor, vatRateCode: p.vatRateCode, unitCode: p.unitCode, quantityDecimals: p.quantityDecimals, minSalePriceMinor: p.minSalePriceMinor ?? null, maxDiscountPct: p.maxDiscountPct ?? null }), error: (e) => this.toast.error(errorMessage(e)) });
   }
   addInstallment() { this.schedule.push(this.installment({ percent: Math.max(0, 100 - this.schedule.controls.reduce((s, g) => s + Number(g.controls.percent.value || 0), 0)) || 100 })); }
-  addProduct(p: { id: string; reference: string; name: string; salePriceMinor: number; vatRateCode: string; unitCode: string | null; quantityDecimals?: number }) {
+  /** Informations de la fiche article utiles aux avertissements de la ligne (non bloquants). */
+  private limits = new Map<unknown, Pick<SaleArticle, 'minSalePriceMinor' | 'maxDiscountPct' | 'salePriceMinor'>>();
+  lineWarnings(g: ReturnType<DocForm['lineGroup']>): string[] {
+    const l = this.limits.get(g); if (!l) return [];
+    const price = this.ref.toMinor(Number(g.controls.unitPrice.value) || 0); const w = saleWarnings(l, price, Number(g.controls.discountPct.value) || 0);
+    return !salePrice(l) && price === 0 ? ['Aucun prix de vente sur la fiche article : à saisir', ...w] : w;
+  }
+  addProduct(p: SaleArticle) {
     // retire une ligne libre restée vide avant d'ajouter l'article
     for (let i = this.lines.length - 1; i >= 0; i--) { const g = this.lines.at(i).controls; if (!g.designation.value && !g.vatCode.value && !g.productId.value) this.lines.removeAt(i); }
-    this.lines.push(this.lineGroup({ productId: p.id, reference: p.reference, designation: p.name, unit: p.unitCode, unitPriceMinor: p.salePriceMinor, vatCode: p.vatRateCode, precision: p.quantityDecimals ?? null }));
+    const group = this.lineGroup({ productId: p.id, reference: p.reference, designation: p.name, unit: p.unitCode, unitPriceMinor: p.salePriceMinor ?? 0, vatCode: p.vatRateCode ?? '', precision: p.quantityDecimals ?? null });
+    this.limits.set(group, { minSalePriceMinor: p.minSalePriceMinor ?? null, maxDiscountPct: p.maxDiscountPct ?? null, salePriceMinor: p.salePriceMinor ?? null }); // prix de VENTE de la fiche, jamais le prix d'achat
+    this.lines.push(group);
     this.productCtrl.setValue('');
   }
   onCustomer(v: CustomerSearchValue) {

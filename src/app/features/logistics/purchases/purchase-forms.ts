@@ -22,6 +22,7 @@ import { Skeleton } from '../../../shared/components/skeleton';
 import { ClassificationFields, PurchaseType } from '../../purchases/classification-fields';
 import { LineGroup, LineOpts, LinesEditor, PartyPicker, lineGroup } from '../lines-editor';
 import { DecimalInput } from '../../../shared/directives/decimal-input.directive';
+import { purchasePrice, purchasePriceNotice, type CatalogArticle } from '../../../shared/utils/article-pricing';
 import { quantityError, quantityValidator } from '../../../shared/utils/quantity';
 import { UnitsService } from '../../../core/services/units.service';
 import { QtyPipe } from '../../../shared/pipes/quantity.pipe';
@@ -198,8 +199,8 @@ interface SourceLine { orderLineId?: string; invoiceLineId?: string; productId: 
               <td class="r"><input appDecimal class="q" formControlName="damaged" aria-label="Quantité endommagée" /></td>
               <td class="r"><input appDecimal class="q" formControlName="missing" aria-label="Quantité manquante" /></td>
               <td><input class="why" formControlName="reason" aria-label="Motif" maxlength="300" /></td>
-              @if (mode() === 'direct') {<td class="r"><input appDecimal class="q" formControlName="price" aria-label="Prix unitaire provisoire" /></td>}
-              <td><textarea rows="1" formControlName="serials" aria-label="Numéros de série" placeholder="un par ligne"></textarea></td>
+              @if (mode() === 'direct') {<td class="r"><input appDecimal class="q" formControlName="price" aria-label="Prix unitaire provisoire" />@if (notices().get(g); as n) {<small class="warn" role="status">{{ n }}</small>}</td>}
+              <td><textarea rows="1" formControlName="serials" aria-label="Numéros de série" placeholder="un par ligne"></textarea>@if (info.get(g)?.hasSerial) {<small class="muted">Article suivi par numéro de série : à saisir, un par unité acceptée</small>}</td>
               <td><button mat-icon-button type="button" (click)="rows.removeAt(i)" aria-label="Retirer la ligne"><app-icon name="delete" /></button></td></tr>}</tbody></table></div>}
           @if (mode() === 'direct') {<mat-form-field appearance="outline" subscriptSizing="dynamic" class="picker"><mat-label>Ajouter un article du catalogue</mat-label><app-icon matPrefix name="search" />
             <input matInput [formControl]="search" [matAutocomplete]="pa" placeholder="Référence ou désignation" />
@@ -208,7 +209,7 @@ interface SourceLine { orderLineId?: string; invoiceLineId?: string; productId: 
         <div class="card sec"><mat-form-field appearance="outline" style="width:100%" subscriptSizing="dynamic"><mat-label>Observations</mat-label><textarea matInput rows="2" formControlName="notes"></textarea></mat-form-field></div>
         <div class="toolbar-row"><span class="spacer"></span><a mat-button routerLink="/goods-receipts">Annuler</a><button mat-flat-button color="primary" [disabled]="saving()">Enregistrer</button></div>
       </form>}</div>`,
-  styles: `.sec{margin-bottom:16px}h3{margin:0 0 12px;font-size:16px}.err{color:var(--danger);margin-bottom:16px}.small{font-size:12px}.lines{width:100%;border-collapse:collapse}.rec{min-width:980px}.lines th,.lines td{padding:6px 5px;border-bottom:1px solid var(--erp-border);text-align:left;vertical-align:top}.lines th{font-size:12px;color:var(--muted);font-weight:500}.r{text-align:right!important}small{display:block;font-size:11px}.what{min-width:150px}
+  styles: `.warn{display:block;font-size:11px;color:var(--accent-ink);margin-top:4px;max-width:150px;text-align:left}.sec{margin-bottom:16px}h3{margin:0 0 12px;font-size:16px}.err{color:var(--danger);margin-bottom:16px}.small{font-size:12px}.lines{width:100%;border-collapse:collapse}.rec{min-width:980px}.lines th,.lines td{padding:6px 5px;border-bottom:1px solid var(--erp-border);text-align:left;vertical-align:top}.lines th{font-size:12px;color:var(--muted);font-weight:500}.r{text-align:right!important}small{display:block;font-size:11px}.what{min-width:150px}
     .lines input,.lines textarea{font:inherit;border:1px solid var(--border-strong);border-radius:6px;padding:6px;box-sizing:border-box}.q{width:68px;text-align:right}.why{width:140px}textarea{width:130px}.bad{border-color:var(--danger)!important}.skipped td:not(:first-child){opacity:.45}.picker{width:100%;max-width:520px;margin-top:12px}${ADDRESS_STYLES}`,
 })
 export class ReceiptForm {
@@ -224,7 +225,7 @@ export class ReceiptForm {
   private currencyValue = toSignal(this.form.controls.currency.valueChanges, { initialValue: '' });
   currency = computed(() => this.currencyValue() || this.ref.baseCurrency()); foreign = computed(() => this.ref.isForeign(this.currency()));
   loading = signal(true); saving = signal(false); error = signal(''); qtyError = quantityError; private key = crypto.randomUUID();
-  search = new FormControl('', { nonNullable: true }); options = signal<{ id: string; reference: string; name: string; hasSerial?: boolean; unitCode?: string | null; quantityDecimals?: number; kind?: string; purchaseCurrency?: string | null; purchasePriceMinor?: number | null; purchasePriceForeignMinor?: number | null }[]>([]);
+  search = new FormControl('', { nonNullable: true }); options = signal<CatalogArticle[]>([]);
   subtitle = () => (this.mode() === 'order' ? `Depuis la commande ${this.sourceNumber()}` : this.mode() === 'invoice' ? `Depuis la facture ${this.sourceNumber()}` : 'Réception directe, sans commande ni facture');
   private destroy = inject(DestroyRef);
   private initAddress(snapshot: AddressSnapshot | null) { this.currentAddress.set(snapshot); this.addressId.set(snapshot?.addressId ?? ''); this.keptAddress = snapshot?.addressId ?? ''; this.addressReady = true; }
@@ -241,9 +242,14 @@ export class ReceiptForm {
   addProduct(p: ReturnType<ReceiptForm['options']>[number]) {
     this.search.setValue('');
     if (p.kind === 'service') { this.toast.error(`« ${p.name} » est un service : aucune réception.`); return; }
-    const c = this.currency(); const known = this.ref.isForeign(c) ? (p.purchaseCurrency === c ? p.purchasePriceForeignMinor : null) : p.purchaseCurrency ? null : p.purchasePriceMinor;
-    this.rows.push(this.row({ quantity: 1, price: known ? this.ref.fromMinor(known, this.ref.decimalsOf(c)) : null }, { productId: p.id, designation: p.name, reference: p.reference, unit: p.unitCode ?? null, ordered: null, received: 0, remaining: null, hasSerial: p.hasSerial }));
+    // Valeurs proposées (modifiables) : quantités 1 / 0, prix d'achat de la fiche dans la devise du document ; aucun numéro de série inventé
+    const c = this.currency(); const price = purchasePrice(p, c, this.ref.baseCurrency());
+    const group = this.row({ quantity: 1, expected: 1, rejected: 0, damaged: 0, missing: 0, price: price.minor ? this.ref.fromMinor(price.minor, this.ref.decimalsOf(c)) : null }, { productId: p.id, designation: p.name, reference: p.reference, unit: p.unitCode ?? null, ordered: null, received: 0, remaining: null, hasSerial: p.hasSerial });
+    this.setNotice(group, purchasePriceNotice(price)); this.rows.push(group);
+    if (price.state === 'rate') this.api.get<{ unitPriceMinor: number | null }>(`/products/${p.id}/real-purchase-price`).subscribe({ next: (r) => { if (r.unitPriceMinor === null) return; if (group.controls.price.value === null) group.controls.price.setValue(this.ref.fromMinor(r.unitPriceMinor, this.ref.decimalsOf(c))); this.setNotice(group, null); }, error: () => undefined });
   }
+  notices = signal(new Map<unknown, string>());
+  private setNotice(g: unknown, n: string | null) { const m = new Map(this.notices()); if (n) m.set(g, n); else m.delete(g); this.notices.set(m); }
   ngOnInit() {
     this.ref.load$().subscribe(() => { if (!this.form.controls.currency.value) this.form.controls.currency.setValue(this.ref.baseCurrency()); });
     this.form.controls.warehouseId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((v) => this.selectedWarehouse.set(v));
@@ -278,9 +284,11 @@ export class ReceiptForm {
       for (const l of d.lines) {
         const remaining = kind === 'order' ? l.remainingQty : l.remainingToReceiveQty;
         const cur = current?.find((c) => c.key === l.id);
+        const chosen = !current ? (history.state as { quantities?: Record<string, number> } | null)?.quantities?.[l.id] : undefined; // quantités choisies dans « Réception depuis des commandes »
+        if (kind === 'order' && !current && history.state?.quantities && chosen === undefined) continue;
         if (!l.productId || l.stockable === false || (!cur && !(remaining > 0))) continue;
         const source: SourceLine = { ...(kind === 'order' ? { orderLineId: l.id } : { invoiceLineId: l.id }), productId: l.productId, designation: l.designation, reference: l.reference, unit: l.unit, ordered: l.quantity, received: l.receivedQty, remaining };
-        this.rows.push(this.row((cur?.v as object) ?? { quantity: remaining, expected: remaining }, source));
+        this.rows.push(this.row((cur?.v as object) ?? { quantity: chosen ?? remaining, expected: remaining }, source));
       }
       this.loading.set(false);
     }, error: (e) => { this.toast.error(errorMessage(e)); this.router.navigate(['/goods-receipts']); } });
