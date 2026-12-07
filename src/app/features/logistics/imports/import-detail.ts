@@ -23,7 +23,7 @@ import { QtyPipe } from '../../../shared/pipes/quantity.pipe';
 
 export const STATUS_LABELS: Record<string, string> = { draft: 'Brouillon', ordered: 'Commandé', shipped: 'Expédié', customs: 'En douane', arrived: 'Arrivé', closed: 'Clôturé', integrated: 'Intégré au stock', cancelled: 'Annulé' };
 const NEXT: Record<string, string> = { draft: 'ordered', ordered: 'shipped', shipped: 'customs', customs: 'arrived' };
-const CHARGE_LABELS: Record<string, string> = { freight: 'Fret / transport', customs_duty: 'Droits de douane', customs_fees: 'Frais de douane', transit: 'Transit', insurance: 'Assurance', other: 'Autres frais' };
+const CHARGE_LABELS: Record<string, string> = { freight: 'Fret / transport', customs_duty: 'Droits de douane', customs_fees: 'Frais de douane', storage: 'Magasinage', transit: 'Transit', insurance: 'Assurance', other: 'Autres frais' };
 const DOC_KINDS: Record<string, string> = { invoice: 'Facture', packing_list: 'Liste de colisage', bill_of_lading: 'Connaissement', customs_declaration: 'Déclaration en douane', insurance: 'Assurance', certificate: 'Certificat', other: 'Autre' };
 
 @Component({

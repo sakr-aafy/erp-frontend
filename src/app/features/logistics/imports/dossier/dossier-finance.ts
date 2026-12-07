@@ -15,7 +15,6 @@ import { Icon } from '../../../../shared/components/icon';
 import { AmountPipe, MoneyPipe, RatePipe } from '../../../../shared/pipes/money.pipe';
 import { PAYMENT_STATUS, STATUS_LABELS, methodLabel } from '../../../purchases/purchase.labels';
 import { PaymentDetailDialog } from '../../../purchases/payment-detail-dialog';
-import { PaySupplierDialog } from '../../../purchases/supplier-payment-dialog';
 import { DOC_PATHS, DOSSIER_STYLES, LINK_TYPES } from './dossier.shared';
 
 /** Rattachement ultérieur d'un document existant du même fournisseur. */
@@ -45,14 +44,8 @@ export class AttachDialog {
   selector: 'app-dossier-finance',
   imports: [AmountPipe, MoneyPipe, RatePipe, DatePipe, RouterLink, MatButtonModule, Icon],
   template: `
-    <div class="head">
-      @if (auth.has('imports:update') && file().status !== 'cancelled' && types().length) {<button mat-stroked-button type="button" (click)="attach()"><app-icon name="link" />Rattacher un document</button>}
-      <span class="spacer"></span>
-      @if (open() && auth.has('purchases:create')) {
-        <a mat-stroked-button routerLink="/purchase-orders/new" [queryParams]="query()"><app-icon name="add" />Commande</a>
-        <a mat-stroked-button routerLink="/purchase-invoices/new" [queryParams]="query()"><app-icon name="add" />Facture</a>
-        <a mat-flat-button color="primary" routerLink="/goods-receipts/new" [queryParams]="query()"><app-icon name="add" />Réception</a>}
-      @if (file().status !== 'cancelled' && auth.has('treasury:create')) {<button mat-stroked-button type="button" (click)="advance()"><app-icon name="payments" />Avance</button>}
+    <div class="head"><span class="spacer"></span>
+      @if (auth.has('imports:update') && file().status !== 'cancelled' && types().length) {<button mat-flat-button color="primary" type="button" (click)="attach()"><app-icon name="link" />Rattacher un document</button>}
     </div>
     @if (view().documents; as docs) {
       @for (group of groups; track group.key) {<div class="card sec" [attr.data-group]="group.key"><h3>{{ group.title }}</h3>
@@ -78,18 +71,10 @@ export class DossierFinance {
   groups = [{ key: 'orders', type: 'order', title: 'Commandes fournisseur' }, { key: 'invoices', type: 'invoice', title: 'Factures commerciales' }, { key: 'receipts', type: 'receipt', title: 'Bons de réception' }];
   paths = DOC_PATHS; status: Record<string, string> = { ...STATUS_LABELS, ...PAYMENT_STATUS }; method = methodLabel;
   open = () => !['finalized', 'cancelled'].includes(this.file().status);
-  query = () => ({ supplierId: this.file().supplierId, importDossierId: this.fileId() });
   types = () => [...(this.open() && this.auth.has('purchases:view') ? ['receipt', 'invoice', 'order'] : []), ...(this.auth.has('treasury:view') ? ['payment'] : [])];
   attach() { this.dialog.open(AttachDialog, { data: { fileId: this.fileId(), types: this.types() }, maxWidth: '95vw' }).afterClosed().subscribe((ok) => { if (ok) { this.toast.success('Document rattaché au dossier'); this.changed.emit(); } }); }
   detach(type: string, d: { id: string; number: string | null }) {
     confirm(this.dialog, { title: 'Retirer le document', message: `Retirer ${d.number ?? 'ce document'} du dossier ? Le document lui-même n’est pas modifié.`, confirmLabel: 'Retirer' }).subscribe((ok) => ok && this.api.post(`/imports/${this.fileId()}/links/remove`, { type, documentId: d.id }).subscribe({ next: () => { this.toast.success('Document retiré'); this.changed.emit(); }, error: (e) => this.toast.error(errorMessage(e)) }));
   }
   openPayment(id: string) { this.dialog.open(PaymentDetailDialog, { data: { id }, maxWidth: '95vw', autoFocus: 'dialog' }).afterClosed().subscribe(() => this.changed.emit()); }
-  /** Avance au fournisseur, rattachée au dossier dès son enregistrement. */
-  advance() {
-    this.dialog.open(PaySupplierDialog, { data: { advance: true, supplierId: this.file().supplierId, supplierName: this.file().supplier?.name }, maxWidth: '95vw' }).afterClosed().subscribe((r) => {
-      if (!r) return;
-      this.api.post(`/imports/${this.fileId()}/links`, { type: 'payment', documentId: r.id }).subscribe({ next: () => { this.toast.success(`Avance ${r.number} enregistrée et rattachée`); this.changed.emit(); }, error: (e) => { this.toast.error(`Avance ${r.number} enregistrée, non rattachée : ${errorMessage(e)}`); this.changed.emit(); } });
-    });
-  }
 }

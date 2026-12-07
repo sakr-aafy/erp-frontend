@@ -17,18 +17,19 @@ import { Skeleton } from '../../../../shared/components/skeleton';
 import { AmountPipe, MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { QtyPipe } from '../../../../shared/pipes/quantity.pipe';
 import { DossierInfo, DossierItems } from './dossier-data';
+import { DossierCustoms } from './dossier-customs';
 import { DossierDocuments } from './dossier-documents';
 import { DossierFees, FinalizeDialog } from './dossier-fees';
 import { DossierFinance } from './dossier-finance';
 import { ACTIONS, COST_BASIS, DOSSIER_STYLES, IMPORT_STATUS, NEXT_STATUS } from './dossier.shared';
 
-const TABS = [{ key: 'summary', label: 'Résumé', icon: 'summarize' }, { key: 'info', label: 'Informations', icon: 'info' }, { key: 'items', label: 'Articles et machines', icon: 'precision_manufacturing' }, { key: 'logistics', label: 'Logistique et douane', icon: 'local_shipping' },
+const TABS = [{ key: 'summary', label: 'Résumé', icon: 'summarize' }, { key: 'info', label: 'Informations', icon: 'info' }, { key: 'items', label: 'Articles et machines', icon: 'precision_manufacturing' }, { key: 'logistics', label: 'Logistique et douane', icon: 'local_shipping' }, { key: 'customs', label: 'Calcul de dédouanement', icon: 'account_balance' },
   { key: 'finance', label: 'Factures et paiements', icon: 'receipt_long' }, { key: 'fees', label: 'Frais et coût de revient', icon: 'calculate' }, { key: 'documents', label: 'Documents', icon: 'description' }, { key: 'activities', label: 'Activités', icon: 'history' }];
 
 /** Fiche d'un dossier d'importation (nouveau suivi). */
 @Component({
   selector: 'app-dossier-page',
-  imports: [AmountPipe, MoneyPipe, QtyPipe, DatePipe, RouterLink, MatButtonModule, Icon, PageHeader, Skeleton, EmptyState, DossierInfo, DossierItems, DossierFinance, DossierFees, DossierDocuments],
+  imports: [AmountPipe, MoneyPipe, QtyPipe, DatePipe, RouterLink, MatButtonModule, Icon, PageHeader, Skeleton, EmptyState, DossierInfo, DossierItems, DossierFinance, DossierFees, DossierDocuments, DossierCustoms],
   template: `
     <div class="page">
       <app-page-header [title]="'Dossier d’importation ' + file().number" [subtitle]="file().supplier?.name + ' — ' + file().currency">
@@ -50,6 +51,7 @@ const TABS = [{ key: 'summary', label: 'Résumé', icon: 'summarize' }, { key: '
         @switch (tab()) {
           @case ('info') {<app-dossier-info section="general" [fileId]="file().id" [file]="file()" [view]="view()" (changed)="reload()" />}
           @case ('logistics') {<app-dossier-info section="logistics" [fileId]="file().id" [file]="file()" [view]="view()" (changed)="reload()" />}
+          @case ('customs') {<app-dossier-customs [fileId]="file().id" [file]="file()" (changed)="reload()" />}
           @case ('items') {<app-dossier-items [fileId]="file().id" [file]="file()" [view]="view()" (changed)="reload()" />}
           @case ('finance') {<app-dossier-finance [fileId]="file().id" [file]="file()" [view]="view()" [baseCurrency]="ref.baseCurrency()" (changed)="reload()" />}
           @case ('fees') {<app-dossier-fees [fileId]="file().id" [file]="file()" [view]="view()" (changed)="reload()" />}
@@ -82,7 +84,7 @@ const TABS = [{ key: 'summary', label: 'Résumé', icon: 'summarize' }, { key: '
         }
       }
     </div>`,
-  styles: `${DOSSIER_STYLES}.status-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--border);margin-bottom:16px}.tab{display:flex;align-items:center;gap:6px;border:0;background:none;padding:10px 14px;font:inherit;font-size:13px;font-weight:500;color:var(--text-2);border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}.tab.on{color:var(--brand);border-bottom-color:var(--accent)}.tab:focus-visible{outline:none;box-shadow:var(--ring)}
+  styles: `${DOSSIER_STYLES}.status-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--border);margin-bottom:16px}.tab{display:flex;align-items:center;gap:6px;border:0;background:none;padding:10px 14px;font:inherit;font-size:13px;font-weight:500;color:var(--text-2);border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}@media (min-width:900px){.tabs{flex-wrap:wrap}}.tab.on{color:var(--brand);border-bottom-color:var(--accent)}.tab:focus-visible{outline:none;box-shadow:var(--ring)}
     .name{font-size:16px!important}.checks p{margin:0 0 8px}.checks ul{margin:0 0 12px;padding-left:18px}.blockers{color:var(--danger)}.log{list-style:none;margin:0;padding:0}.log li{display:flex;gap:14px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--border)}.versions{min-width:820px}`,
 })
 export class DossierPage {

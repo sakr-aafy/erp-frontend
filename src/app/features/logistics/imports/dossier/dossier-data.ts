@@ -12,6 +12,7 @@ import { Icon } from '../../../../shared/components/icon';
 import { DecimalInput } from '../../../../shared/directives/decimal-input.directive';
 import { AmountPipe, MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { QtyPipe } from '../../../../shared/pipes/quantity.pipe';
+import { DossierTariff } from './dossier-customs';
 import { COST_BASIS, DOSSIER_STYLES } from './dossier.shared';
 
 interface Field { key: string; label: string; type?: 'date' }
@@ -20,10 +21,10 @@ const GENERAL: Field[] = [{ key: 'originCountry', label: 'Pays d’origine' }, {
 const LOGISTICS: Field[] = [{ key: 'carrier', label: 'Transporteur' }, { key: 'insurer', label: 'Assurance (compagnie)' }, { key: 'insurancePolicy', label: 'N° de police d’assurance' }, { key: 'departurePort', label: 'Port de départ' }, { key: 'arrivalPort', label: 'Port d’arrivée' }, { key: 'transit', label: 'Transit' }, { key: 'forwarder', label: 'Transitaire' }, { key: 'localCarrier', label: 'Transport local' }];
 const CUSTOMS: Field[] = [{ key: 'declarationNumber', label: 'N° de déclaration douanière' }, { key: 'declarationDate', label: 'Date de la déclaration', type: 'date' }, { key: 'receiptRefs', label: 'Quittances' }, { key: 'tariffNotes', label: 'Classement tarifaire / références douanières' }];
 
-/** Onglets « Informations » et « Logistique et douane » : saisie libre, aucune règle douanière calculée. */
+/** Onglets « Informations » et « Logistique et douane » : saisie libre ; le calcul douanier a son propre onglet. */
 @Component({
   selector: 'app-dossier-info',
-  imports: [ReactiveFormsModule, RouterLink, MatFormFieldModule, MatInputModule, MatButtonModule, Icon, MoneyPipe],
+  imports: [ReactiveFormsModule, RouterLink, MatFormFieldModule, MatInputModule, MatButtonModule, Icon, MoneyPipe, DossierTariff],
   template: `
     @if (section() === 'general') {<div class="card sec"><h3>Informations générales</h3><dl class="facts">
       <div><dt>Numéro</dt><dd>{{ file().number }}</dd></div><div><dt>Fournisseur</dt><dd><a [routerLink]="['/suppliers', file().supplierId]">{{ file().supplier?.name }}</a></dd></div><div><dt>Devise</dt><dd>{{ file().currency }}</dd></div>
@@ -32,10 +33,9 @@ const CUSTOMS: Field[] = [{ key: 'declarationNumber', label: 'N° de déclaratio
       @for (g of groups(); track g.title) {<div class="card sec"><h3>{{ g.title }}</h3><div class="form-grid" [formGroupName]="g.name">@for (f of g.fields; track f.key) {<mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>{{ f.label }}</mat-label><input matInput [type]="f.type ?? 'text'" [formControlName]="f.key" /></mat-form-field>}</div></div>}
       @if (editable()) {<div class="head"><span class="spacer"></span><button mat-flat-button color="primary" [disabled]="saving() || form.pristine"><app-icon name="check" />Enregistrer les informations</button></div>}
     </form>
-    @if (section() === 'logistics') {<div class="card sec"><h3>Classement tarifaire des articles</h3><p class="muted small">Informations reprises des fiches articles à leur ajout au dossier ; à confirmer par le transitaire. Aucun droit n’en est déduit.</p>
-      <div class="table-wrap"><table class="t hs"><thead><tr><th>Article</th><th>Code SH fournisseur</th><th>Code tunisien</th><th>Origine</th></tr></thead><tbody>@for (l of file().lines; track l.id) {<tr><td>{{ l.reference }}<small>{{ l.designation }}</small></td><td>{{ l.customs?.supplierHsCode || '—' }}</td><td>{{ l.customs?.tnHsCode || '—' }}</td><td>{{ l.customs?.originCountry || '—' }}</td></tr>}</tbody></table></div></div>
+    @if (section() === 'logistics') {<app-dossier-tariff [fileId]="fileId()" [file]="file()" (changed)="changed.emit()" />
       <div class="card sec"><h3>Droits et taxes saisis</h3>
-      @if (!duties().length) {<p class="muted">Aucun droit ni taxe : saisissez les montants réels dans « Frais et coût de revient ». Aucun taux douanier n’est calculé.</p>}
+      @if (!duties().length) {<p class="muted">Aucun droit ni taxe : confirmez le « Calcul de dédouanement » ou saisissez les montants réels dans « Frais et coût de revient ».</p>}
       @else {<div class="table-wrap"><table class="t"><thead><tr><th>Nature</th><th>Description</th><th>Traitement</th><th class="r">Montant</th></tr></thead><tbody>@for (c of duties(); track c.id) {<tr><td>{{ c.typeLabel }}</td><td>{{ c.label || c.justification }}</td><td>{{ c.treatmentLabel }}</td><td class="r">{{ c.amountBaseMinor | money }}</td></tr>}</tbody></table></div>}</div>}`,
   styles: `${DOSSIER_STYLES}.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:0}.facts dt{font-size:12px;color:var(--muted)}.facts dd{margin:0;font-weight:500}.form-grid{gap:12px 20px}`,
 })
@@ -78,29 +78,29 @@ export class DossierInfo {
           @for (s of l.serialCosts; track s.serial) {<tr class="serial"><td colspan="3"><button type="button" class="link" (click)="openMachine(l.productId, s.serial)">Machine {{ s.serial }}</button></td><td class="r">{{ s.purchaseMinor | money }}</td><td class="r" colspan="3">frais {{ s.feesMinor | money }}</td><td class="r">{{ s.totalMinor | money }}</td><td colspan="2"></td></tr>}}</tbody>
         <tfoot><tr><th colspan="3">Total</th><th class="r">{{ view().summary.purchaseMinor | money }}</th><th class="r" colspan="3">frais {{ view().summary.feesMinor | money }}</th><th class="r">{{ view().summary.totalMinor | money }}</th><th colspan="2"></th></tr></tfoot></table></div></div>
     <div class="card sec"><div class="head"><h3>Poids et volumes de l’expédition</h3><span class="spacer"></span>@if (editable()) {<button mat-stroked-button type="button" (click)="save()"><app-icon name="check" />Enregistrer</button>}</div>
-      <p class="muted small">Valeurs réelles par unité ; vides, celles de la fiche article sont utilisées (poids net et brut distincts). Servent uniquement à la répartition par poids ou volume.</p>
-      <div class="table-wrap"><table class="t weights"><thead><tr><th>Article</th><th class="r">Poids net (kg)</th><th class="r">Poids brut (kg)</th><th class="r">Volume (m³)</th></tr></thead>
-        <tbody>@for (r of rows(); track r.productId) {<tr><td>{{ r.reference }}</td>
-          <td class="r"><input appDecimal [(ngModel)]="r.net" [disabled]="!editable()" [attr.aria-label]="'Poids net ' + r.reference" /></td><td class="r"><input appDecimal [(ngModel)]="r.gross" [disabled]="!editable()" [attr.aria-label]="'Poids brut ' + r.reference" /></td><td class="r"><input appDecimal [(ngModel)]="r.volume" [disabled]="!editable()" [attr.aria-label]="'Volume ' + r.reference" /></td></tr>}</tbody></table></div></div>`,
-  styles: `${DOSSIER_STYLES}.t.qty,.t.weights{min-width:420px}.t.costs{min-width:1080px}.serial td{background:var(--surface-2);font-size:13px}tfoot th{text-align:left;padding:10px 12px}tfoot th.r{text-align:right}.weights input{width:110px;font:inherit;border:1px solid var(--border-strong);border-radius:6px;padding:6px;text-align:right}`,
+      <p class="muted small">Valeurs par unité reprises de la fiche article, modifiables pour ce dossier seulement ; les totaux tiennent compte de la quantité. Servent à la répartition par poids ou volume.</p>
+      <div class="table-wrap"><table class="t weights"><thead><tr><th>Article</th><th class="r">Quantité</th><th class="r">Poids net unitaire (kg)</th><th class="r">Poids brut unitaire (kg)</th><th class="r">Volume unitaire (m³)</th><th class="r">Poids net total (kg)</th><th class="r">Poids brut total (kg)</th><th class="r">Volume total (m³)</th></tr></thead>
+        <tbody>@for (r of rows(); track r.productId) {<tr><td class="ref">{{ r.reference }}@if (r.net === null || r.gross === null || r.volume === null) {<small title="Absent de la fiche article">À compléter</small>}</td><td class="r">{{ r.quantity | qty }}</td>
+          <td class="r"><input appDecimal [(ngModel)]="r.net" [disabled]="!editable()" [attr.aria-label]="'Poids net ' + r.reference" /></td><td class="r"><input appDecimal [(ngModel)]="r.gross" [disabled]="!editable()" [attr.aria-label]="'Poids brut ' + r.reference" /></td><td class="r"><input appDecimal [(ngModel)]="r.volume" [disabled]="!editable()" [attr.aria-label]="'Volume ' + r.reference" /></td>
+          <td class="r">{{ total(r.net, r.quantity) }}</td><td class="r">{{ total(r.gross, r.quantity) }}</td><td class="r">{{ total(r.volume, r.quantity) }}</td></tr>}</tbody></table></div></div>`,
+  styles: `${DOSSIER_STYLES}.t.qty{min-width:420px}.t.weights{min-width:900px}.t.weights .ref{white-space:nowrap}.t.costs{min-width:1080px}.serial td{background:var(--surface-2);font-size:13px}tfoot th{text-align:left;padding:10px 12px}tfoot th.r{text-align:right}.weights input{width:110px;font:inherit;border:1px solid var(--border-strong);border-radius:6px;padding:6px;text-align:right}`,
 })
 export class DossierItems {
   fileId = input.required<string>(); file = input.required<any>(); view = input.required<any>(); changed = output<void>();
   private api = inject(Api); private toast = inject(ToastService); private auth = inject(AuthService); private router = inject(Router);
   basis = computed(() => COST_BASIS[this.view().basis]!);
   editable = computed(() => this.auth.has('imports:update') && !['finalized', 'cancelled'].includes(this.file().status));
-  rows = signal<{ productId: string; reference: string; net: string; gross: string; volume: string }[]>([]);
+  rows = signal<{ productId: string; reference: string; quantity: number; net: number | null; gross: number | null; volume: number | null }[]>([]);
   constructor() {
-    effect(() => { const saved = this.file().shipment as any[];
-      this.rows.set((this.view().quantities as any[]).map((q) => { const s = saved.find((x) => x.productId === q.productId); const t = (n: number | null | undefined) => (n ? String(n) : '');
-        return { productId: q.productId, reference: q.reference, net: t(s?.unitNetWeightKg), gross: t(s?.unitGrossWeightKg), volume: t(s?.unitVolumeM3) }; })); });
+    effect(() => { this.rows.set((this.view().shipment as any[]).map((r) => ({ productId: r.productId, reference: r.reference, quantity: r.quantity, net: r.unitNetWeightKg, gross: r.unitGrossWeightKg, volume: r.unitVolumeM3 }))); });
   }
+  total(unit: number | null, quantity: number) { return unit && unit > 0 ? (Math.round(unit * quantity * 1e6) / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 6 }) : '—'; }
   openMachine(productId: string, serial: string) {
     this.api.get<{ items: { id: string; productId: string }[] }>('/machines/by-serial', { serial }).subscribe({ next: (r) => { const m = r.items.find((x) => x.productId === productId); if (m) void this.router.navigate(['/machines', m.id]); else this.toast.error('Fiche introuvable : la réception n’est pas encore validée.'); }, error: (e) => this.toast.error(errorMessage(e)) });
   }
   save() {
-    const n = (v: string) => (Number(v) > 0 ? Number(v) : null);
-    const items = this.rows().filter((r) => r.net || r.gross || r.volume).map((r) => ({ productId: r.productId, unitNetWeightKg: n(r.net), unitGrossWeightKg: n(r.gross), unitVolumeM3: n(r.volume) }));
+    const n = (v: number | null) => (v && v > 0 ? v : null);
+    const items = this.rows().filter((r) => n(r.net) || n(r.gross) || n(r.volume)).map((r) => ({ productId: r.productId, unitNetWeightKg: n(r.net), unitGrossWeightKg: n(r.gross), unitVolumeM3: n(r.volume) }));
     this.api.put(`/imports/${this.fileId()}/shipment`, { items }).subscribe({ next: () => { this.toast.success('Poids et volumes enregistrés'); this.changed.emit(); }, error: (e) => this.toast.error(errorMessage(e)) });
   }
 }
