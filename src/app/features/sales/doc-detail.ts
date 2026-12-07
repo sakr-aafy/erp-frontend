@@ -7,12 +7,10 @@ import { MatDialog } from '@angular/material/dialog';
 import { Icon } from '../../shared/components/icon';
 import { AuthService } from '../../core/authentication/auth.service';
 import { errorMessage } from '../../core/services/api';
-import { DownloadService } from '../../core/services/download.service';
 import { ToastService } from '../../core/services/toast.service';
 import { confirm } from '../../shared/components/confirm-dialog';
-import { AddressBody } from '../../shared/components/address-card';
-import { PageHeader } from '../../shared/components/page-header';
-import { AddressSnapshot } from '../../shared/models/api.models';
+import { DocumentCards, DocumentHeader, PartyLink } from '../../shared/components/documents';
+import { salesCards } from './sales-cards';
 import { prompt } from '../../shared/components/prompt-dialog';
 import { Skeleton } from '../../shared/components/skeleton';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
@@ -32,27 +30,31 @@ import { QtyPipe } from '../../shared/pipes/quantity.pipe';
 
 @Component({
   selector: 'app-doc-detail',
-  imports: [PdfButtons, ProformaTracking, RelatedDocuments, QtyPipe, AddressBody, DatePipe, RouterLink, MatButtonModule, Icon, PageHeader, Skeleton, MoneyPipe],
+  imports: [PdfButtons, ProformaTracking, RelatedDocuments, QtyPipe, DatePipe, RouterLink, MatButtonModule, Icon, DocumentHeader, DocumentCards, PartyLink, Skeleton, MoneyPipe],
   template: `
     <div class="page">
       @if (!d()) {<div class="card"><app-skeleton /></div>} @else {
-      <app-page-header [title]="title()" [subtitle]="d()!.customer.name + (d()!.customer.taxId ? ' — ' + d()!.customer.taxId : '')">
-        @if (kind() === 'invoices') {<app-pdf-buttons [path]="'/invoices/' + id() + '/pdf'" [name]="(d()!.number ?? 'brouillon') + '.pdf'" />}
-        @else {<button mat-stroked-button (click)="pdf()"><app-icon name="picture_as_pdf" />PDF / Imprimer</button>}
-        @if (canMail()) {<button mat-stroked-button (click)="send()"><app-icon name="mail" />Envoyer</button>}
-        @for (a of actions(); track a.label) {<button mat-stroked-button [color]="a.color" (click)="a.run()"><app-icon [name]="a.icon" />{{ a.label }}</button>}
-        @if (d()!.editable && can('update')) {<a mat-stroked-button routerLink="edit"><app-icon name="edit" />Modifier</a>}
-        @if (primary(); as p) {<button mat-flat-button color="primary" (click)="p.run()"><app-icon [name]="p.icon" />{{ p.label }}</button>}
-      </app-page-header>
+      <app-document-header [icon]="icon()" [heading]="title()" [backLink]="cfg().route" [backLabel]="backLabel()">
+        <div docChips class="status-row"><span class="chip admin status-chip" [class.ok]="good()" [class.off]="bad()" [class.warn]="d()!.status === 'draft'"><app-icon [name]="statusIcon()" />{{ kind() === 'proformas' ? d()!.statusLabel : label(d()!.status) }}</span>
+          @if (kind() === 'proformas' && d()!.status !== 'cancelled') {<span class="chip delivery-state" [class.ok]="d()!.deliveryState === 'full'" [class.warn]="d()!.deliveryState === 'partial'">{{ progress.delivery[d()!.deliveryState!] }}</span>
+            <span class="chip billing-state" [class.ok]="d()!.billingState === 'full'" [class.warn]="d()!.billingState === 'partial'">{{ progress.billing[d()!.billingState!] }}</span>}
+          @if (kind() === 'invoices' && d()!.status === 'validated' && d()!.type === 'invoice') {<span class="chip" [class.ok]="d()!.paymentStatus === 'paid'" [class.off]="d()!.overdue">{{ d()!.overdue ? 'En retard' : label(d()!.paymentStatus!) }}</span>}
+          @if (kind() === 'delivery-notes' && d()!.status === 'validated') {<span class="chip billing-state" [class.ok]="d()!.billing === 'full' || d()!.billing === 'source'" [class.warn]="d()!.billing === 'partial'">{{ blBilling[d()!.billing!] }}</span>}
+          @if (d()!.creditEffect) {<span class="chip info">{{ effectLabel(d()!.creditEffect!) }}</span>}</div>
+        <div docSub><app-party-link kind="customers" [id]="d()!.customerId" [name]="d()!.customer.name" [available]="d()!.party?.available !== false" />
+          @if (d()!.issueDate) {<span>Créé le {{ d()!.issueDate | date: 'dd/MM/yyyy' : 'UTC' }}</span>} @else if (d()!.deliveryDate) {<span>Livraison du {{ d()!.deliveryDate | date: 'dd/MM/yyyy' : 'UTC' }}</span>}
+          @if (d()!.validUntil) {<span>Valable jusqu’au {{ d()!.validUntil | date: 'dd/MM/yyyy' : 'UTC' }}</span>}
+          @if (d()!.sentAt) {<span>Envoyé le {{ d()!.sentAt | date: 'dd/MM/yyyy' }}</span>}</div>
+        <div docAmount class="amount">@if (kind() !== 'delivery-notes') {<span class="muted">Montant TTC</span><strong>{{ d()!.totals.totalTtcMinor | money }}</strong>}</div>
+        <div docActions class="acts">
+          <app-pdf-buttons [path]="'/' + kind() + '/' + id() + '/pdf'" [name]="(d()!.number ?? 'brouillon') + '.pdf'" />
+          @if (d()!.editable && can('update')) {<a mat-stroked-button routerLink="edit"><app-icon name="edit" />Modifier</a>}
+          @if (canMail()) {<button mat-stroked-button (click)="send()"><app-icon name="mail" />Envoyer</button>}
+          @for (a of actions(); track a.label) {<button mat-stroked-button [class.danger]="a.color === 'warn'" (click)="a.run()"><app-icon [name]="a.icon" />{{ a.label }}</button>}
+          @if (primary(); as p) {<button mat-flat-button color="primary" (click)="p.run()"><app-icon [name]="p.icon" />{{ p.label }}</button>}
+        </div>
+      </app-document-header>
 
-      <div class="status-row"><span class="chip admin" [class.ok]="good()" [class.off]="bad()">{{ kind() === 'proformas' ? d()!.statusLabel : label(d()!.status) }}</span>
-        @if (kind() === 'proformas' && d()!.status !== 'cancelled') {<span class="chip delivery-state" [class.ok]="d()!.deliveryState === 'full'" [class.warn]="d()!.deliveryState === 'partial'">{{ progress.delivery[d()!.deliveryState!] }}</span>
-          <span class="chip billing-state" [class.ok]="d()!.billingState === 'full'" [class.warn]="d()!.billingState === 'partial'">{{ progress.billing[d()!.billingState!] }}</span>}
-        @if (kind() === 'invoices' && d()!.status === 'validated' && d()!.type === 'invoice') {<span class="chip" [class.ok]="d()!.paymentStatus === 'paid'" [class.off]="d()!.overdue">{{ d()!.overdue ? 'En retard' : label(d()!.paymentStatus!) }}</span>}
-        @if (kind() === 'delivery-notes' && d()!.status === 'validated') {<span class="chip billing-state" [class.ok]="d()!.billing === 'full' || d()!.billing === 'source'" [class.warn]="d()!.billing === 'partial'">{{ blBilling[d()!.billing!] }}</span>}
-        @if (d()!.creditEffect) {<span class="chip info">{{ effectLabel(d()!.creditEffect!) }}</span>}
-        <span class="muted">{{ (d()!.issueDate ?? d()!.deliveryDate) | date: 'dd/MM/yyyy' : 'UTC' }}@if (d()!.validUntil) { — valable jusqu’au {{ d()!.validUntil | date: 'dd/MM/yyyy' : 'UTC' }}}</span>
-        @if (d()!.sentAt) {<span class="muted">· envoyé le {{ d()!.sentAt | date: 'dd/MM/yyyy' }}</span>}</div>
       @if (kind() === 'invoices' && d()!.status === 'validated') {<div class="card info"><app-icon name="lock" /> {{ d()!.type === 'credit_note' ? 'Document validé et numéroté : il ne peut plus être modifié ni supprimé. Toute correction passe par une facture d’avoir.' : 'Document validé et numéroté : lignes et montants ne peuvent plus être modifiés ni la facture supprimée. Toute correction de montant passe par une facture d’avoir.' }}</div>}
       @if (d()!.creditedInvoiceId) {<div class="card info"><app-icon name="undo" /> Avoir sur la facture <a [routerLink]="['/invoices', d()!.creditedInvoiceId]">voir</a> — motif : {{ d()!.creditReason }}</div>}
       @if (d()!.status === 'cancelled' && d()!.cancelReason) {<div class="card info cancelled-note"><app-icon name="block" /><span>Annulé{{ d()!.cancelledAt ? ' le ' + (d()!.cancelledAt | date: 'dd/MM/yyyy HH:mm') : '' }}{{ d()!.cancelledByName ? ' par ' + d()!.cancelledByName : '' }} : {{ d()!.cancelReason }}</span></div>}
@@ -62,9 +64,9 @@ import { QtyPipe } from '../../shared/pipes/quantity.pipe';
         @if (d()!.source) {<a [routerLink]="[sourceRoute(), d()!.source!.id]">Source : {{ d()!.source!.number }}</a>}
         @for (b of d()!.invoiceIds ?? []; track b; let i = $index) {<a [routerLink]="['/invoices', b]">Facture liée{{ (d()!.invoiceIds!.length > 1) ? ' ' + (i + 1) : '' }}</a>}
       </div>
+      <app-document-cards [cards]="cards()" />
       @if (kind() === 'proformas') {<app-proforma-tracking [id]="d()!.id" [refresh]="reloads()" />}
 
-      @if (d()!.deliveryTime) {<div class="card info ship"><app-icon name="local_shipping" /> Délai de livraison : {{ d()!.deliveryTime }}</div>}
       @if (d()!.syncDiscountPct) {<p class="muted">Remise globale de {{ d()!.syncDiscountPct | qty }} % appliquée à chaque article.</p>}
       <div class="card" style="margin-top:16px"><div class="table-wrap"><table class="lines">
         <thead><tr><th>Désignation</th><th class="r">Qté</th>@if (kind() !== 'delivery-notes') {<th class="r">P.U. HT</th><th class="r">Rem. %</th><th>TVA</th><th class="r">Total HT</th>}@if (showDelivered()) {<th class="r">Livré</th>}@if (showBilling()) {<th class="r">Retourné</th><th class="r">Facturé</th><th class="r">À facturer</th>}</tr></thead>
@@ -103,12 +105,6 @@ import { QtyPipe } from '../../shared/pipes/quantity.pipe';
       } @else {<div class="card" style="margin-top:16px"><span class="muted">Transporteur :</span> {{ d()!.carrier || '—' }} @if (warehouse()) {<br><span class="muted">Magasin de sortie :</span> {{ warehouse() }}}
         @if (d()!.validatedAt) {<br><span class="muted">Validé le</span> {{ d()!.validatedAt | date: 'dd/MM/yyyy HH:mm' }}{{ d()!.validatedByName ? ' par ' + d()!.validatedByName : '' }}} @if (d()!.notes) {<br><span class="muted">Notes :</span> {{ d()!.notes }}}</div>}
 
-      @if (delivery() || d()!.paymentTerms) {<div class="bottom">
-        @if (delivery(); as a) {<div class="card delivery" style="flex:1;min-width:280px"><h3>Adresse de livraison</h3><strong>{{ a.label }}</strong><app-address-body [a]="a" /></div>}
-        @if (d()!.paymentTerms) {<div class="card pay" style="flex:1;min-width:280px"><h3>Conditions de paiement</h3><p class="pre">{{ d()!.paymentTerms }}</p>
-          @if (d()!.paymentTermsCustom) {<p class="muted small">Conditions personnalisées : les échéances sont celles saisies dans l’échéancier.</p>}</div>}
-      </div>}
-
       @if (kind() === 'invoices' && d()!.status === 'validated' && d()!.type === 'invoice') {
         <div class="card client" style="margin-top:16px"><div class="client-head"><h3>Coordonnées imprimées sur la facture</h3>
             @if (canCorrectCustomer()) {<button mat-stroked-button type="button" (click)="correctCustomer()"><app-icon name="edit" />Modifier les coordonnées du client</button>}</div>
@@ -128,8 +124,8 @@ import { QtyPipe } from '../../shared/pipes/quantity.pipe';
         <app-related-documents [type]="chainType()" [id]="d()!.id" [refresh]="reloads()" />
       }
     </div>`,
-  styles: `.status-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.returns .ret{padding:8px 0;border-top:1px solid var(--erp-border)}.returns ul{margin:4px 0 0;padding-left:18px}.serials{overflow-wrap:anywhere}.info{background:var(--brand-50);border-color:var(--brand-200);margin-bottom:12px;display:flex;gap:8px;align-items:center}
-    .links{display:flex;gap:16px;flex-wrap:wrap}.ship{margin-top:12px;overflow-wrap:anywhere}.links a{color:var(--brand)}.delivery strong{display:block;margin-bottom:4px}.pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.small{font-size:12px;margin:8px 0 0}.schedule-warn{margin-top:12px;display:flex;gap:8px;align-items:center;background:var(--accent-50);border-color:var(--accent-300);color:var(--accent-ink)}h3{margin:0 0 12px;font-size:16px}.bottom{display:flex;gap:16px;flex-wrap:wrap;margin-top:16px;align-items:flex-start}
+  styles: `.returns .ret{padding:8px 0;border-top:1px solid var(--erp-border)}.returns ul{margin:4px 0 0;padding-left:18px}.serials{overflow-wrap:anywhere}.info{background:var(--brand-50);border-color:var(--brand-200);margin-bottom:12px;display:flex;gap:8px;align-items:center}
+    .links{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px}.links:empty{display:none}.links a{color:var(--brand)}.small{font-size:12px;margin:8px 0 0}.schedule-warn{margin-top:12px;display:flex;gap:8px;align-items:center;background:var(--accent-50);border-color:var(--accent-300);color:var(--accent-ink)}h3{margin:0 0 12px;font-size:16px}.bottom{display:flex;gap:16px;flex-wrap:wrap;margin-top:16px;align-items:flex-start}
     .lines{width:100%;border-collapse:collapse;min-width:640px}.lines th,.lines td{padding:8px;border-bottom:1px solid var(--erp-border);text-align:left}.lines th{color:var(--muted);font-weight:500;font-size:13px}.r{text-align:right!important}
     .totals div{display:flex;justify-content:space-between;gap:12px;padding:3px 0}.totals .b{font-weight:600;border-top:1px solid var(--erp-border);margin-top:4px;padding-top:6px}.totals .s{font-size:13px;color:var(--muted)}
     .client-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.client-head h3{margin:0}.who{margin:10px 0 0;overflow-wrap:anywhere}.who span{display:block}.history{margin-top:12px;border-top:1px solid var(--erp-border)}.history h4{margin:10px 0 4px;font-size:13px}.fix{display:flex;flex-direction:column;padding:6px 0;font-size:13px;overflow-wrap:anywhere}
@@ -138,7 +134,7 @@ import { QtyPipe } from '../../shared/pipes/quantity.pipe';
 export class DocDetail {
   kind = input.required<DocKind>(); id = input.required<string>();
   cfg = computed<DocConfig>(() => DOC_CONFIG[this.kind()]);
-  private api = inject(Api); private svc = inject(SalesService); private toast = inject(ToastService); private dialog = inject(MatDialog); private router = inject(Router); private dl = inject(DownloadService); private auth = inject(AuthService);
+  private api = inject(Api); private svc = inject(SalesService); private toast = inject(ToastService); private dialog = inject(MatDialog); private router = inject(Router); private auth = inject(AuthService);
   d = signal<SalesDoc | null>(null); payments = signal<PaymentDto[]>([]);
   /** Montant reçu du client et non affecté (null : pas encore connu). Les boutons d’encaissement attendent la réponse pour ne pas changer sous le clic. */
   available = signal<number | null>(null);
@@ -152,12 +148,10 @@ export class DocDetail {
   vatText = (v: { regime: string; ratePct?: number }) => (v.regime === 'taxable' ? `${v.ratePct} %` : ({ zero: '0 %', exempt: 'exonéré', suspended: 'suspension' } as Record<string, string>)[v.regime]);
   title = () => { const d = this.d()!; const t = d.type === 'credit_note' ? 'Facture d’avoir' : this.cfg().singular.charAt(0).toUpperCase() + this.cfg().singular.slice(1); return `${t} ${d.number ?? '(brouillon)'}`; };
   sourceRoute = () => ({ quotation: '/quotations', proforma: '/proformas', invoice: '/invoices' } as Record<string, string>)[this.d()!.source!.type];
-  /** Adresse de livraison copiée sur le document (les documents antérieurs portent l'ancien champ du client). */
-  delivery = computed<AddressSnapshot | null>(() => {
-    const d = this.d(); if (!d) return null; if (d.deliveryAddress) return d.deliveryAddress;
-    const s = d.customer.shippingAddress;
-    return s && (s.street || s.city) ? { addressId: null, label: 'Adresse de livraison', street: s.street ?? '', city: s.city ?? null, postalCode: s.postalCode ?? null, country: s.country ?? null, contactName: null, contactPhone: null, contactPhoneInfo: null, mapsUrl: null, instructions: null } : null;
-  });
+  cards = computed(() => { const d = this.d(); return d ? salesCards(d, this.kind() as 'proformas' | 'invoices' | 'delivery-notes', this.auth.has('customers:view')) : []; });
+  icon = () => (this.d()!.type === 'credit_note' ? 'undo' : this.kind() === 'delivery-notes' ? 'local_shipping' : this.kind() === 'invoices' ? 'receipt' : 'description');
+  backLabel = () => (this.d()!.type === 'credit_note' ? 'Retour aux factures et avoirs' : ({ proformas: 'Retour aux proformas', invoices: 'Retour aux factures', 'delivery-notes': 'Retour aux bons de livraison' } as Record<string, string>)[this.kind()] ?? 'Retour à la liste');
+  statusIcon = () => (this.d()!.status === 'draft' ? 'edit' : this.bad() ? 'block' : this.good() ? 'verified' : 'history');
   needsSchedule = () => { const d = this.d()!; return this.kind() === 'invoices' && d.status === 'draft' && d.type !== 'credit_note' && !!d.paymentTermsCustom && !d.schedule?.length; };
   // Proforma : le suivi par ligne figure dans le tableau des quantités
   showDelivered = () => this.kind() === 'invoices' && !this.d()!.origin && this.d()!.lines.some((l) => (l.deliveredQty ?? 0) > 0);
@@ -240,7 +234,6 @@ export class DocDetail {
     const d = this.d()!;
     this.open(CustomerDetailsDialog, { id: d.id, number: d.number, customer: this.printed() }, 'Coordonnées de la facture corrigées');
   }
-  pdf() { this.dl.openPdf(`/${this.kind()}/${this.id()}/pdf`).subscribe({ error: (e) => this.toast.error(errorMessage(e)) }); }
   send() {
     const d = this.d()!;
     prompt(this.dialog, { title: 'Envoyer par e-mail', label: 'Destinataire (vide = e-mail du client)', confirmLabel: 'Envoyer' }).subscribe((to) => {

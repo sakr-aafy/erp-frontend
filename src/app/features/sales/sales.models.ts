@@ -1,3 +1,4 @@
+import type { PartyRef } from '../../shared/components/documents';
 import { Address, AddressSnapshot } from '../../shared/models/api.models';
 export type DocKind = 'quotations' | 'proformas' | 'invoices' | 'delivery-notes';
 export interface DocLine {
@@ -28,6 +29,8 @@ export interface SalesDoc {
   billing?: 'none' | 'partial' | 'full' | 'source'; invoiceIds?: string[]; returns?: DeliveryReturn[]; returnable?: boolean; warehouseId?: string | null; validatedByName?: string | null; validatedAt?: string | null;
   /** Facture issue de BL et avoirs. */
   origin?: 'delivery' | null; linesLocked?: boolean; creditEffect?: CreditEffect | null; sourceRefs?: { quotationNumber?: string; quotationVersion?: number; proformaNumber?: string } | null;
+  /** Fiche client liée (lecture d'une fiche). */
+  party?: PartyRef;
   id: string; number: string | null; status: string; type?: 'invoice' | 'credit_note'; customerId: string; customer: { name: string; code?: string | null; taxId?: string | null; phone?: string | null; email?: string | null; address?: Address | null; shippingAddress?: Address | null };
   /** Facture validée : coordonnées à imprimer si corrigées (`customer` reste la donnée client) et corrections successives. */
   printedCustomer?: PrintedCustomer | null; customerCorrections?: CustomerCorrection[];

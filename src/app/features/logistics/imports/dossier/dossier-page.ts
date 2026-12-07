@@ -12,6 +12,7 @@ import { confirm } from '../../../../shared/components/confirm-dialog';
 import { EmptyState } from '../../../../shared/components/empty-state';
 import { Icon } from '../../../../shared/components/icon';
 import { PageHeader } from '../../../../shared/components/page-header';
+import { PartyLink } from '../../../../shared/components/documents';
 import { prompt } from '../../../../shared/components/prompt-dialog';
 import { Skeleton } from '../../../../shared/components/skeleton';
 import { AmountPipe, MoneyPipe } from '../../../../shared/pipes/money.pipe';
@@ -29,10 +30,11 @@ const TABS = [{ key: 'summary', label: 'Résumé', icon: 'summarize' }, { key: '
 /** Fiche d'un dossier d'importation (nouveau suivi). */
 @Component({
   selector: 'app-dossier-page',
-  imports: [AmountPipe, MoneyPipe, QtyPipe, DatePipe, RouterLink, MatButtonModule, Icon, PageHeader, Skeleton, EmptyState, DossierInfo, DossierItems, DossierFinance, DossierFees, DossierDocuments, DossierCustoms],
+  imports: [AmountPipe, MoneyPipe, QtyPipe, DatePipe, RouterLink, MatButtonModule, Icon, PageHeader, PartyLink, Skeleton, EmptyState, DossierInfo, DossierItems, DossierFinance, DossierFees, DossierDocuments, DossierCustoms],
   template: `
     <div class="page">
-      <app-page-header [title]="'Dossier d’importation ' + file().number" [subtitle]="file().supplier?.name + ' — ' + file().currency">
+      <app-page-header [title]="'Dossier d’importation ' + file().number">
+        <p headerSub class="muted head-sub"><app-party-link kind="suppliers" [id]="file().supplierId" [name]="file().supplier?.name" /> — {{ file().currency }}</p>
         @if (file().editableLines && auth.has('imports:update')) {<a mat-stroked-button routerLink="edit"><app-icon name="edit" />Modifier</a>}
         @if (file().status === 'draft' && auth.has('imports:delete')) {<button mat-stroked-button color="warn" type="button" (click)="remove()"><app-icon name="delete" />Supprimer</button>}
         @if (!['finalized', 'cancelled'].includes(file().status) && auth.has('imports:update')) {<button mat-stroked-button color="warn" type="button" (click)="cancel()"><app-icon name="cancel" />Annuler le dossier</button>}
@@ -85,7 +87,7 @@ const TABS = [{ key: 'summary', label: 'Résumé', icon: 'summarize' }, { key: '
       }
     </div>`,
   styles: `${DOSSIER_STYLES}.status-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--border);margin-bottom:16px}.tab{display:flex;align-items:center;gap:6px;border:0;background:none;padding:10px 14px;font:inherit;font-size:13px;font-weight:500;color:var(--text-2);border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}@media (min-width:900px){.tabs{flex-wrap:wrap}}.tab.on{color:var(--brand);border-bottom-color:var(--accent)}.tab:focus-visible{outline:none;box-shadow:var(--ring)}
-    .name{font-size:16px!important}.checks p{margin:0 0 8px}.checks ul{margin:0 0 12px;padding-left:18px}.blockers{color:var(--danger)}.log{list-style:none;margin:0;padding:0}.log li{display:flex;gap:14px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--border)}.versions{min-width:820px}`,
+    .name{font-size:16px!important}.head-sub{margin:4px 0 0;font-size:14px}.checks p{margin:0 0 8px}.checks ul{margin:0 0 12px;padding-left:18px}.blockers{color:var(--danger)}.log{list-style:none;margin:0;padding:0}.log li{display:flex;gap:14px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--border)}.versions{min-width:820px}`,
 })
 export class DossierPage {
   file = input.required<any>(); fileChanged = output<void>();

@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, formatDate } from '@angular/common';
 import { Component, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { PURCHASE_TYPE } from '../../purchases/classification-fields';
@@ -14,8 +14,8 @@ import { errorMessage } from '../../../core/services/api';
 import { ReferenceDataService } from '../../../core/services/reference-data.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { confirm } from '../../../shared/components/confirm-dialog';
-import { AddressBody } from '../../../shared/components/address-card';
-import { PageHeader } from '../../../shared/components/page-header';
+import { DocumentCards, DocumentHeader, PartyLink } from '../../../shared/components/documents';
+import { purchaseCards } from '../../purchases/purchase-cards';
 import { prompt } from '../../../shared/components/prompt-dialog';
 import { Skeleton } from '../../../shared/components/skeleton';
 import { AmountPipe, MoneyPipe, RatePipe } from '../../../shared/pipes/money.pipe';
@@ -26,34 +26,32 @@ import { BASIS_LABELS, PAYMENT_STATUS, PURCHASE_STYLES, STATUS_LABELS, methodLab
 import { PurchaseRelated } from '../../purchases/purchase-related';
 import { PaySupplierDialog } from '../../purchases/supplier-payment-dialog';
 
+const statusIcon = (s: string) => (s === 'draft' ? 'edit' : s === 'cancelled' ? 'block' : s === 'partially_received' ? 'history' : 'verified');
 const good = (s: string) => ['confirmed', 'received', 'validated'].includes(s); const bad = (s: string) => s === 'cancelled';
-const common = `.addresses{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px;margin-bottom:16px}.addresses strong{display:block;margin-bottom:4px}.addresses p{margin:0}` + PURCHASE_STYLES;
+const common = `.links-row{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px}.links-row:empty{display:none}.links-row a{color:var(--brand)}` + PURCHASE_STYLES;
 
 /** Fiche de commande d'achat, présentée comme une facture proforma : avancements, quantités, documents liés, totaux. */
 @Component({
   selector: 'app-order-detail',
-  imports: [PdfButtons, OrderTracking, PurchaseTotals, QtyPipe, AddressBody, DatePipe, RouterLink, MatButtonModule, Icon, PageHeader, Skeleton, AmountPipe, PurchaseRelated],
+  imports: [PdfButtons, OrderTracking, PurchaseTotals, QtyPipe, DocumentHeader, DocumentCards, PartyLink, DatePipe, RouterLink, MatButtonModule, Icon, Skeleton, AmountPipe, PurchaseRelated],
   template: `
     <div class="page">@if (!d()) {<div class="card"><app-skeleton /></div>} @else {
-      <app-page-header [title]="'Commande d’achat ' + d().number" [subtitle]="d().supplier?.name">
-        <app-pdf-buttons [path]="'/purchase-orders/' + d().id + '/pdf'" [name]="d().number + '.pdf'" />
-        @if (d().editable && auth.has('purchases:update')) {<a mat-stroked-button routerLink="edit"><app-icon name="edit" />Modifier</a>}
-        @if (d().editable && auth.has('purchases:delete')) {<button mat-stroked-button color="warn" (click)="remove()"><app-icon name="delete" />Supprimer</button>}
-        @if (d().status === 'confirmed' && auth.has('purchases:validate')) {<button mat-stroked-button color="warn" (click)="cancel()"><app-icon name="cancel" />Annuler</button>}
-        @if (receivable() && auth.has('purchases:create')) {<a mat-flat-button color="primary" routerLink="/goods-receipts/new" [queryParams]="{ orderId: d().id }"><app-icon name="move_to_inbox" />Créer une réception</a>}
-        @if (d().status === 'draft' && auth.has('purchases:validate')) {<button mat-flat-button color="primary" (click)="confirm()"><app-icon name="verified" />Confirmer la commande</button>}
-      </app-page-header>
-      <div class="status-row"><span class="chip admin" [class.ok]="good(d().status)" [class.off]="bad(d().status)">{{ label[d().status] }}</span>@if (d().purchaseType) {<span class="chip info">{{ typeLabel[d().purchaseType] }}</span>}@if (d().importDossierId && auth.has('imports:view')) {<a [routerLink]="['/imports', d().importDossierId]">Dossier d’importation</a>}</div>
+      <app-document-header icon="shopping_cart" [heading]="'Commande fournisseur ' + d().number" backLink="/purchase-orders" backLabel="Retour aux commandes">
+        <div docChips class="status-row"><span class="chip admin status-chip" [class.ok]="good(d().status)" [class.off]="bad(d().status)" [class.warn]="d().status === 'draft'"><app-icon [name]="statusIcon(d().status)" />{{ label[d().status] }}</span>@if (d().purchaseType) {<span class="chip info">{{ typeLabel[d().purchaseType] }}</span>}</div>
+        <div docSub><app-party-link kind="suppliers" [id]="d().supplierId" [name]="d().supplier?.name" [available]="d().party?.available !== false" /><span>Créée le {{ d().orderDate | date: 'dd/MM/yyyy' : 'UTC' }}</span></div>
+        <div docAmount class="amount"><span class="muted">Montant TTC</span><strong>{{ d().totals.totalTtcMinor | amount: d().currency }}</strong></div>
+        <div docActions class="acts">
+          <app-pdf-buttons [path]="'/purchase-orders/' + d().id + '/pdf'" [name]="d().number + '.pdf'" />
+          @if (d().editable && auth.has('purchases:update')) {<a mat-stroked-button routerLink="edit"><app-icon name="edit" />Modifier</a>}
+          @if (d().editable && auth.has('purchases:delete')) {<button mat-stroked-button class="danger" (click)="remove()"><app-icon name="delete" />Supprimer</button>}
+          @if (d().status === 'confirmed' && auth.has('purchases:validate')) {<button mat-stroked-button class="danger" (click)="cancel()"><app-icon name="cancel" />Annuler</button>}
+          @if (receivable() && auth.has('purchases:create')) {<a mat-flat-button color="primary" routerLink="/goods-receipts/new" [queryParams]="{ orderId: d().id }"><app-icon name="move_to_inbox" />Créer une réception</a>}
+          @if (d().status === 'draft' && auth.has('purchases:validate')) {<button mat-flat-button color="primary" (click)="confirm()"><app-icon name="verified" />Confirmer la commande</button>}
+        </div>
+      </app-document-header>
+      @if (d().importDossierId && auth.has('imports:view')) {<div class="links-row"><a [routerLink]="['/imports', d().importDossierId]">Dossier d’importation</a></div>}
       @if (d().cancelReason) {<div class="card info">Annulée : {{ d().cancelReason }}</div>}
-      <div class="card facts"><dl>
-        <div><dt>Numéro</dt><dd>{{ d().number }}</dd></div><div><dt>Fournisseur</dt><dd><a [routerLink]="['/suppliers', d().supplierId]">{{ d().supplier?.name }}</a></dd></div>
-        <div><dt>Date de commande</dt><dd>{{ d().orderDate | date: 'dd/MM/yyyy' : 'UTC' }}</dd></div><div><dt>Livraison prévue</dt><dd>{{ d().expectedDate ? (d().expectedDate | date: 'dd/MM/yyyy' : 'UTC') : '—' }}</dd></div>
-        <div><dt>Devise</dt><dd class="currency">{{ d().currency || ref.baseCurrency() }}</dd></div><div><dt>Conditions de paiement</dt><dd>{{ d().paymentTerms || '—' }}</dd></div>
-        <div><dt>Entrepôt de réception</dt><dd class="warehouse">{{ d().receivingAddress ? (d().receivingAddress.code ? d().receivingAddress.code + ' — ' : '') + d().receivingAddress.name : 'Non précisé' }}</dd></div></dl></div>
-      <div class="addresses">
-        <div class="card"><h3>Adresse du fournisseur</h3>@if (d().supplierAddress; as a) {<strong>{{ a.label }}</strong><app-address-body [a]="a" />} @else {<p class="muted">Non précisée</p>}</div>
-        <div class="card"><h3>Adresse de réception (notre entreprise)</h3>@if (d().receivingAddress; as r) {<strong>{{ r.name }}</strong><p class="muted">{{ r.address || 'Adresse non renseignée' }}</p>} @else {<p class="muted">Non précisée</p>}</div>
-      </div>
+      <app-document-cards [cards]="cards()" />
       <app-order-tracking [id]="d().id" [refresh]="reloads()" />
       <div class="card"><div class="table-wrap"><table class="lines amounts"><thead><tr><th>Pos.</th><th>Référence</th><th>Désignation</th><th class="r">Quantité</th><th class="r">P.U. achat HT</th>@if (discounted()) {<th class="r">Rem. %</th>}<th>TVA</th><th class="r">Total HT</th><th class="r">Total TTC</th></tr></thead>
         <tbody>@for (l of d().lines; track l.id; let i = $index) {<tr><td class="muted">{{ (i + 1) * 10 }}</td><td class="nw">{{ l.reference || '—' }}</td><td>{{ l.designation }}</td><td class="r nw">{{ l.quantity | qty }} {{ l.unit }}</td><td class="r nw">{{ l.unitPriceMinor | amount: d().currency }}</td>
@@ -64,13 +62,15 @@ const common = `.addresses{display:grid;grid-template-columns:repeat(auto-fit,mi
       @if (rec()?.hasVariance) {<div class="card" style="margin-top:16px"><h3>Écarts entre commande, réceptions et factures</h3><div class="table-wrap"><table class="lines"><thead><tr><th>Ligne</th><th class="r">Commandé</th><th class="r">Reçu</th><th class="r">Facturé</th><th class="r">Facturé non reçu</th><th class="r">Écart de prix</th><th>Alertes</th></tr></thead>
         <tbody>@for (l of rec().lines; track l.lineId) {<tr><td>{{ l.designation }}</td><td class="r">{{ l.ordered | qty }}</td><td class="r">{{ l.received | qty }}</td><td class="r">{{ l.invoiced | qty }}</td><td class="r">{{ l.invoicedNotReceived | qty }}</td><td class="r nw">{{ l.priceDiffMinor | amount: d().currency }}</td><td>@for (f of l.flags; track f) {<span class="chip off" style="margin-right:4px">{{ f }}</span>} @empty {<span class="chip ok">Conforme</span>}</td></tr>}</tbody></table></div></div>}
     }</div>`,
-  styles: common + `.facts{margin-bottom:16px}.facts dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px 24px;margin:0}.facts dt{font-size:12px;color:var(--muted)}.facts dd{margin:2px 0 0;font-weight:500;overflow-wrap:anywhere}.facts a{color:var(--brand)}.amounts{min-width:820px}@media (min-width:601px){:host ::ng-deep app-page-header .titles{flex-basis:460px}}`,
+  styles: common + `.amounts{min-width:820px}`,
 })
 export class OrderDetail {
   typeLabel = PURCHASE_TYPE;
   id = input.required<string>(); d = signal<any>(null); rec = signal<any>(null); reloads = signal(0);
   private api = inject(Api); private toast = inject(ToastService); private dialog = inject(MatDialog); private router = inject(Router); auth = inject(AuthService); ref = inject(ReferenceDataService);
-  label = STATUS_LABELS; good = good; bad = bad;
+  label = STATUS_LABELS; good = good; bad = bad; statusIcon = statusIcon;
+  cards = () => { const d = this.d(); return purchaseCards(d, { canOpenSupplier: this.auth.has('suppliers:view'), foreign: this.ref.isForeign(d.currency), baseCurrency: this.ref.baseCurrency(), terms: true, rateLabel: 'Taux indicatif',
+    delivery: d.expectedDate ? formatDate(d.expectedDate, 'dd/MM/yyyy', 'en-US', 'UTC') : '' }); };
   vatText = (v: { regime: string; ratePct?: number; code?: string } | null) => (!v ? '—' : v.regime === 'taxable' ? `${v.ratePct} %` : ({ zero: '0 %', exempt: 'Exonéré', suspended: 'Suspension' } as Record<string, string>)[v.regime] ?? v.code);
   discounted = () => this.d().lines.some((l: { discountPct: number }) => l.discountPct > 0);
   receivable = () => ['confirmed', 'partially_received'].includes(this.d().status) && this.d().lines.some((l: { stockable: boolean; remainingQty: number }) => l.stockable && l.remainingQty > 0);
@@ -90,42 +90,45 @@ function removeLink(host: { api: Api; dialog: MatDialog; toast: ToastService }, 
 /** Fiche de réception : contrôle qualité, valorisation du stock, factures rapprochées. */
 @Component({
   selector: 'app-receipt-detail',
-  imports: [PdfButtons, RatePipe, QtyPipe, AddressBody, DatePipe, RouterLink, MatButtonModule, Icon, PageHeader, Skeleton, MoneyPipe, AmountPipe, PurchaseRelated],
+  imports: [PdfButtons, RatePipe, QtyPipe, DocumentHeader, DocumentCards, PartyLink, DatePipe, RouterLink, MatButtonModule, Icon, Skeleton, MoneyPipe, AmountPipe, PurchaseRelated],
   template: `
     <div class="page">@if (!d()) {<div class="card"><app-skeleton /></div>} @else {
-      <app-page-header [title]="'Bon de réception ' + d().number" [subtitle]="d().supplier?.name">
-        <app-pdf-buttons [path]="'/goods-receipts/' + d().id + '/pdf'" [name]="d().number + '.pdf'" />
-        @if (d().editable && auth.has('purchases:update')) {<a mat-stroked-button routerLink="edit"><app-icon name="edit" />Modifier</a>}
-        @if (d().status === 'draft' && !d().importFileId && auth.has('purchases:delete')) {<button mat-stroked-button color="warn" (click)="remove()"><app-icon name="delete" />Supprimer</button>}
-        @if (d().status === 'validated' && !d().importFileId && auth.has('purchases:validate')) {<button mat-stroked-button (click)="reconcile()"><app-icon name="link" />Rapprocher</button>}
-        @if (toInvoice() && auth.has('purchases:create')) {<a mat-flat-button color="primary" routerLink="/purchase-invoices/from-receipts" [queryParams]="{ receiptId: d().id }"><app-icon name="receipt" />Facturer</a>}
-        @if (d().status === 'draft' && auth.has('purchases:validate')) {<button mat-flat-button color="primary" (click)="validate()"><app-icon name="verified" />Valider la réception</button>}
-      </app-page-header>
-      <div class="status-row"><span class="chip admin" [class.ok]="d().status === 'validated'">{{ label[d().status] }}</span>@if (d().billing; as b) {<span class="chip billing-state" [class.ok]="b.state === 'full'" [class.warn]="b.state === 'partial'">{{ b.label }}</span>}@if (d().purchaseType) {<span class="chip info">{{ typeLabel[d().purchaseType] }}</span>}<span class="muted">{{ d().receiptDate | date: 'dd/MM/yyyy' : 'UTC' }}</span></div>
+      <app-document-header icon="move_to_inbox" [heading]="'Bon de réception ' + d().number" backLink="/goods-receipts" backLabel="Retour aux réceptions">
+        <div docChips class="status-row"><span class="chip admin status-chip" [class.ok]="d().status === 'validated'" [class.warn]="d().status === 'draft'"><app-icon [name]="statusIcon(d().status)" />{{ label[d().status] }}</span>@if (d().billing; as b) {<span class="chip billing-state" [class.ok]="b.state === 'full'" [class.warn]="b.state === 'partial'">{{ b.label }}</span>}@if (d().purchaseType) {<span class="chip info">{{ typeLabel[d().purchaseType] }}</span>}</div>
+        <div docSub><app-party-link kind="suppliers" [id]="d().supplierId" [name]="d().supplier?.name" [available]="d().party?.available !== false" /><span>Réception du {{ d().receiptDate | date: 'dd/MM/yyyy' : 'UTC' }}</span></div>
+        <div docActions class="acts">
+          <app-pdf-buttons [path]="'/goods-receipts/' + d().id + '/pdf'" [name]="d().number + '.pdf'" />
+          @if (d().editable && auth.has('purchases:update')) {<a mat-stroked-button routerLink="edit"><app-icon name="edit" />Modifier</a>}
+          @if (d().status === 'draft' && !d().importFileId && auth.has('purchases:delete')) {<button mat-stroked-button class="danger" (click)="remove()"><app-icon name="delete" />Supprimer</button>}
+          @if (d().status === 'validated' && !d().importFileId && auth.has('purchases:validate')) {<button mat-stroked-button (click)="reconcile()"><app-icon name="link" />Rapprocher</button>}
+          @if (toInvoice() && auth.has('purchases:create')) {<a mat-flat-button color="primary" routerLink="/purchase-invoices/from-receipts" [queryParams]="{ receiptId: d().id }"><app-icon name="receipt" />Facturer</a>}
+          @if (d().status === 'draft' && auth.has('purchases:validate')) {<button mat-flat-button color="primary" (click)="validate()"><app-icon name="verified" />Valider la réception</button>}
+        </div>
+      </app-document-header>
       <div class="links-row">
         @if (d().purchaseOrderId) {<a [routerLink]="['/purchase-orders', d().purchaseOrderId]">Commande {{ d().orderNumber ?? 'source' }}</a>} @if (d().purchaseInvoiceId) {<a [routerLink]="['/purchase-invoices', d().purchaseInvoiceId]">Facture source</a>} @if (d().importFileId) {<a [routerLink]="['/imports', d().importFileId]">Dossier d’importation</a>} @else if (d().importDossierId && auth.has('imports:view')) {<a [routerLink]="['/imports', d().importDossierId]">Dossier d’importation</a>}</div>
+      <app-document-cards [cards]="cards()" />
       @for (w of d().warnings; track w) {<div class="card warn" role="status"><app-icon name="warning" /> {{ w }}</div>}
       @if (d().status === 'validated') {<div class="card info"><app-icon name="inventory" /> Réception validée : les quantités acceptées sont en stock (mouvements dans Stock › Mouvements). Aucune dette n’est créée par une réception.</div>}
-      @if (d().supplierAddress || d().receivingAddress) {<div class="addresses">
-        <div class="card"><h3>Adresse du fournisseur</h3>@if (d().supplierAddress; as a) {<strong>{{ a.label }}</strong><app-address-body [a]="a" />} @else {<p class="muted">Non précisée</p>}</div>
-        <div class="card"><h3>Adresse de réception (notre entreprise)</h3>@if (d().receivingAddress; as r) {<strong>{{ r.name }}</strong><p class="muted">{{ r.address || 'Adresse non renseignée' }}</p>} @else {<p class="muted">Non précisée</p>}</div>
-      </div>}
       <div class="card"><div class="table-wrap"><table class="lines quality"><thead><tr><th>Désignation</th><th class="r">Attendu</th><th class="r">Reçu</th><th class="r">Accepté</th><th class="r">Refusé</th><th class="r">Endommagé</th><th class="r">Manquant</th><th class="r">Facturé</th><th class="r">Valeur d’entrée</th></tr></thead>
         <tbody>@for (l of d().lines; track l.id) {<tr><td>{{ l.designation }}@if (l.reason) {<small class="muted">{{ l.reason }}</small>}@if (l.serials.length) {<small>N° de série : {{ l.serials.join(', ') }}</small>}</td>
           <td class="r">{{ l.expectedQty === null ? '—' : (l.expectedQty | qty) }}</td><td class="r">{{ l.receivedQty | qty }}</td><td class="r"><strong>{{ l.acceptedQty | qty }}</strong></td><td class="r">{{ l.rejectedQty | qty }}</td><td class="r">{{ l.damagedQty | qty }}</td><td class="r">{{ l.missingQty | qty }}</td><td class="r">{{ l.invoicedQty | qty }}</td>
           <td class="r nw">{{ l.valueMinor | money }}@if (l.valuation; as v) {<small><span class="chip" [class.ok]="v.status === 'final'" [class.warn]="v.status === 'provisional'">{{ v.status === 'final' ? 'Définitive' : 'Provisoire' }}</span></small><small class="muted">{{ basis[v.basis] }} : {{ v.unitPriceMinor | amount: v.currency }}@if (ref.isForeign(v.currency)) { au taux {{ v.rate | rate }}}</small>}@if (l.extraUnitCostMinor) {<small class="muted">dont frais {{ l.extraUnitCostMinor | money }} / unité</small>}</td></tr>}</tbody></table></div></div>
-      <div class="card slip-info" style="margin-top:16px"><span class="muted">Fournisseur :</span> <a [routerLink]="['/suppliers', d().supplierId]">{{ d().supplier?.name }}</a><br><span class="muted">Commande associée :</span> {{ d().orderNumber ?? 'Aucune' }}<br><span class="muted">Entrepôt :</span> {{ d().receivingAddress?.name ?? '—' }}<br><span class="muted">BL fournisseur :</span> {{ d().deliveryNoteRef || '—' }}<br><span class="muted">Devise de valorisation :</span> {{ d().currency || ref.baseCurrency() }}@if (d().validatedAt) {<br><span class="muted">Validé le</span> {{ d().validatedAt | date: 'dd/MM/yyyy HH:mm' }}}</div>
+      <div class="card slip-info" style="margin-top:16px"><span class="muted">Commande associée :</span> {{ d().orderNumber ?? 'Aucune' }}<br><span class="muted">BL fournisseur :</span> {{ d().deliveryNoteRef || '—' }}<br><span class="muted">Devise de valorisation :</span> {{ d().currency || ref.baseCurrency() }}@if (d().validatedAt) {<br><span class="muted">Validé le</span> {{ d().validatedAt | date: 'dd/MM/yyyy HH:mm' }}}</div>
       @if (d().invoiceLinks.length) {<div class="card links" style="margin-top:16px"><h3>Factures rapprochées et régularisations</h3><div class="table-wrap"><table class="lines"><thead><tr><th>Facture</th><th class="r">Quantité</th><th class="r">Valeur provisoire</th><th class="r">Valeur facture</th><th class="r">Corrigé en stock</th><th class="r">Écart signalé (déjà sorti)</th><th></th></tr></thead>
         <tbody>@for (x of d().invoiceLinks; track x.id) {<tr [class.removed]="x.status !== 'active'"><td><a [routerLink]="['/purchase-invoices', x.invoiceId]">{{ x.invoiceNumber ?? x.supplierInvoiceNumber }}</a>@if (x.migrated) {<small class="muted">reconstitué à la migration</small>}@if (x.status !== 'active') {<small class="muted">retiré : {{ x.removeReason }}</small>}</td><td class="r">{{ x.quantity | qty }}</td><td class="r">{{ x.provisionalMinor | money }}</td><td class="r">{{ x.finalMinor | money }}</td><td class="r">{{ x.appliedMinor | money }}</td><td class="r">{{ x.varianceMinor | money }}</td>
           <td>@if (x.status === 'active' && !x.appliedMinor && !x.varianceMinor && !x.migrated && auth.has('purchases:validate')) {<button mat-button type="button" (click)="unlink(x.id)">Retirer</button>}</td></tr>}</tbody></table></div></div>}
       @if (d().notes) {<div class="card" style="margin-top:16px"><h3>Observations</h3><p>{{ d().notes }}</p></div>}
       <app-purchase-related type="receipt" [id]="d().id" [refresh]="reloads()" />
     }</div>`,
-  styles: common + `.removed td{opacity:.55}.quality{min-width:880px}.links-row{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px}.links-row:empty{display:none}.links-row a,.slip-info a{color:var(--brand)}.slip-info{line-height:1.9;overflow-wrap:anywhere}`,
+  styles: common + `.removed td{opacity:.55}.quality{min-width:880px}.slip-info{line-height:1.9;overflow-wrap:anywhere}`,
 })
 export class ReceiptDetail {
   typeLabel = PURCHASE_TYPE;
-  id = input.required<string>(); d = signal<any>(null); reloads = signal(0); label = STATUS_LABELS; basis = BASIS_LABELS;
+  id = input.required<string>(); d = signal<any>(null); reloads = signal(0); label = STATUS_LABELS; basis = BASIS_LABELS; statusIcon = statusIcon;
+  cards = () => { const d = this.d(); const value = d.lines.reduce((n: number, l: { valueMinor?: number }) => n + (l.valueMinor ?? 0), 0);
+    return purchaseCards(d, { canOpenSupplier: this.auth.has('suppliers:view'), foreign: this.ref.isForeign(d.currency), baseCurrency: this.ref.baseCurrency(), rateLabel: 'Taux de réception',
+      counterValue: d.status === 'validated' && value ? `Valeur d’entrée en stock : ${this.ref.formatIn(value, this.ref.baseCurrency())}` : null }); };
   api = inject(Api); toast = inject(ToastService); dialog = inject(MatDialog); private router = inject(Router); auth = inject(AuthService); ref = inject(ReferenceDataService);
   toInvoice = () => this.d().lines.some((l: { toInvoiceQty: number }) => l.toInvoiceQty > 0);
   ngOnInit() { this.ref.load$().subscribe(); this.load(); }
@@ -139,18 +142,24 @@ export class ReceiptDetail {
 /** Fiche de facture fournisseur : dette, taux comptable, réceptions, échéances, paiements et avances. */
 @Component({
   selector: 'app-purchase-invoice-detail',
-  imports: [RatePipe, QtyPipe, DatePipe, RouterLink, MatButtonModule, Icon, PageHeader, Skeleton, MoneyPipe, AmountPipe, PurchaseRelated],
+  imports: [RatePipe, QtyPipe, DatePipe, RouterLink, MatButtonModule, Icon, DocumentHeader, DocumentCards, PartyLink, Skeleton, MoneyPipe, AmountPipe, PurchaseRelated],
   template: `
     <div class="page">@if (!d()) {<div class="card"><app-skeleton /></div>} @else {
-      <app-page-header [title]="'Facture d’achat ' + (d().number ?? '(brouillon)')" [subtitle]="d().supplier?.name + ' — facture fournisseur n° ' + d().supplierInvoiceNumber">
-        @if (d().editable && auth.has('purchases:update')) {<a mat-stroked-button routerLink="edit"><app-icon name="edit" />Modifier</a>}
-        @if (d().editable && auth.has('purchases:delete')) {<button mat-stroked-button color="warn" (click)="remove()"><app-icon name="delete" />Supprimer</button>}
-        @if (d().status === 'validated' && auth.has('purchases:validate')) {<button mat-stroked-button (click)="reconcile()"><app-icon name="link" />Rapprocher</button>}
-        @if (d().status === 'validated' && d().receiving.remainingQty > 0 && auth.has('purchases:create')) {<a mat-stroked-button routerLink="/goods-receipts/new" [queryParams]="{ invoiceId: d().id }"><app-icon name="move_to_inbox" />Réceptionner</a>}
-        @if (d().editable && auth.has('purchases:validate')) {<button mat-flat-button color="primary" (click)="validate()"><app-icon name="verified" />Valider la facture</button>}
-        @if (d().status === 'validated' && d().balanceDueMinor > 0 && auth.has('treasury:create')) {<button mat-flat-button color="primary" (click)="pay()"><app-icon name="payments" />Régler</button>}
-      </app-page-header>
-      <div class="status-row"><span class="chip" [class.ok]="d().status === 'validated'">{{ label[d().status] }}</span>@if (d().status === 'validated') {<span class="chip" [class.ok]="d().paymentStatus === 'paid'" [class.warn]="d().paymentStatus === 'partial'">{{ paymentLabel[d().paymentStatus] }}</span>}<span class="muted">{{ d().invoiceDate | date: 'dd/MM/yyyy' : 'UTC' }}</span>@if (d().purchaseOrderId) {<a [routerLink]="['/purchase-orders', d().purchaseOrderId]">Commande source</a>}@if (d().purchaseType) {<span class="chip info">{{ typeLabel[d().purchaseType] }}</span>}@if (d().importDossierId && auth.has('imports:view')) {<a [routerLink]="['/imports', d().importDossierId]">Dossier d’importation</a>}</div>
+      <app-document-header icon="receipt_long" [heading]="'Facture d’achat ' + (d().number ?? '(brouillon)')" backLink="/purchase-invoices" backLabel="Retour aux factures d’achat">
+        <div docChips class="status-row"><span class="chip status-chip" [class.ok]="d().status === 'validated'" [class.warn]="d().status === 'draft'"><app-icon [name]="statusIcon(d().status)" />{{ label[d().status] }}</span>@if (d().status === 'validated') {<span class="chip" [class.ok]="d().paymentStatus === 'paid'" [class.warn]="d().paymentStatus === 'partial'">{{ paymentLabel[d().paymentStatus] }}</span>}@if (d().purchaseType) {<span class="chip info">{{ typeLabel[d().purchaseType] }}</span>}</div>
+        <div docSub><app-party-link kind="suppliers" [id]="d().supplierId" [name]="d().supplier?.name" [available]="d().party?.available !== false" /><span>Facture fournisseur n° {{ d().supplierInvoiceNumber }}</span><span>Facture du {{ d().invoiceDate | date: 'dd/MM/yyyy' : 'UTC' }}</span>@if (d().dueDate) {<span>Échéance {{ d().dueDate | date: 'dd/MM/yyyy' : 'UTC' }}</span>}</div>
+        <div docAmount class="amount"><span class="muted">Montant TTC</span><strong>{{ d().totals.totalTtcMinor | amount: d().currency }}</strong></div>
+        <div docActions class="acts">
+          @if (d().editable && auth.has('purchases:update')) {<a mat-stroked-button routerLink="edit"><app-icon name="edit" />Modifier</a>}
+          @if (d().editable && auth.has('purchases:delete')) {<button mat-stroked-button class="danger" (click)="remove()"><app-icon name="delete" />Supprimer</button>}
+          @if (d().status === 'validated' && auth.has('purchases:validate')) {<button mat-stroked-button (click)="reconcile()"><app-icon name="link" />Rapprocher</button>}
+          @if (d().status === 'validated' && d().receiving.remainingQty > 0 && auth.has('purchases:create')) {<a mat-stroked-button routerLink="/goods-receipts/new" [queryParams]="{ invoiceId: d().id }"><app-icon name="move_to_inbox" />Réceptionner</a>}
+          @if (d().editable && auth.has('purchases:validate')) {<button mat-flat-button color="primary" (click)="validate()"><app-icon name="verified" />Valider la facture</button>}
+          @if (d().status === 'validated' && d().balanceDueMinor > 0 && auth.has('treasury:create')) {<button mat-flat-button color="primary" (click)="pay()"><app-icon name="payments" />Régler</button>}
+        </div>
+      </app-document-header>
+      @if (d().purchaseOrderId || (d().importDossierId && auth.has('imports:view'))) {<div class="links-row">@if (d().purchaseOrderId) {<a [routerLink]="['/purchase-orders', d().purchaseOrderId]">Commande source</a>}@if (d().importDossierId && auth.has('imports:view')) {<a [routerLink]="['/imports', d().importDossierId]">Dossier d’importation</a>}</div>}
+      <app-document-cards [cards]="cards()" />
       @for (w of d().warnings; track w) {<div class="card warn" role="status"><app-icon name="warning" /> {{ w }}</div>}
       @if (d().receiving.closed) {<div class="card warn" role="status"><app-icon name="warning" /> Facture antérieure à la refonte : l’entrée en stock de ses articles est à vérifier ; aucune réception ne peut y être rattachée.</div>}
       @if (d().variances.length) {<div class="card warn"><strong>Écarts constatés à la validation</strong>@for (v of d().variances; track $index) {<div>{{ v.message }} : commandé {{ v.orderPriceMinor | amount: d().currency }} / facturé {{ v.invoicePriceMinor | amount: d().currency }}</div>}</div>}
@@ -167,7 +176,6 @@ export class ReceiptDetail {
           <td>@if (x.status === 'active' && !x.appliedMinor && !x.varianceMinor && !x.migrated && auth.has('purchases:validate')) {<button mat-button type="button" (click)="unlink(x.id)">Retirer</button>}</td></tr>}</tbody></table></div></div>}
       <div class="bottom">
         @if (d().status === 'validated') {<div class="card schedule" style="flex:1;min-width:280px"><h3>Échéances</h3>@for (s of d().schedule; track $index) {<div class="inst"><span>{{ s.dueDate | date: 'dd/MM/yyyy' : 'UTC' }}</span><span>{{ s.amountMinor | amount: d().currency }}</span><span class="muted">reste {{ s.openMinor | amount: d().currency }}</span></div>}</div>}
-        @if (d().paymentTerms) {<div class="card pay" style="flex:1;min-width:240px"><h3>Conditions de paiement</h3><p>{{ d().paymentTerms }}</p></div>}
         <div class="card" style="flex:1;min-width:260px"><h3>Notes</h3><p>{{ d().notes || '—' }}</p></div>
         <div class="card totals" style="width:360px;max-width:100%"><h3>Totaux</h3><div><span>Total HT</span><span>{{ d().totals.totalHtMinor | amount: d().currency }}</span></div><div><span>TVA déductible</span><span>{{ d().totals.totalVatMinor | amount: d().currency }}</span></div><div class="b"><span>Total TTC</span><span>{{ d().totals.totalTtcMinor | amount: d().currency }}</span></div></div></div>
       @if (d().status === 'validated' && auth.has('treasury:view')) {
@@ -181,7 +189,9 @@ export class ReceiptDetail {
 export class PurchaseInvoiceDetail {
   typeLabel = PURCHASE_TYPE;
   id = input.required<string>(); d = signal<any>(null); payments = signal<any[]>([]); advances = signal<any[]>([]); reloads = signal(0);
-  label = STATUS_LABELS; paymentLabel = PAYMENT_STATUS; method = methodLabel;
+  label = STATUS_LABELS; paymentLabel = PAYMENT_STATUS; method = methodLabel; statusIcon = statusIcon;
+  cards = () => { const d = this.d(); return purchaseCards(d, { canOpenSupplier: this.auth.has('suppliers:view'), foreign: this.ref.isForeign(d.currency), baseCurrency: this.ref.baseCurrency(), terms: true, rateLabel: d.status === 'validated' ? 'Taux comptable' : 'Taux saisi',
+    counterValue: d.base ? `Contre-valeur TTC : ${this.ref.formatIn(d.base.totalTtcMinor, this.ref.baseCurrency())}` : null }); };
   api = inject(Api); toast = inject(ToastService); dialog = inject(MatDialog); private router = inject(Router); auth = inject(AuthService); ref = inject(ReferenceDataService);
   ngOnInit() { this.ref.load$().subscribe(); this.load(); }
   load() {

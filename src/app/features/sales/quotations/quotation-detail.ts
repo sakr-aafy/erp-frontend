@@ -6,10 +6,10 @@ import { MatButtonModule } from '@angular/material/button';
 import { AuthService } from '../../../core/authentication/auth.service';
 import { errorMessage } from '../../../core/services/api';
 import { ToastService } from '../../../core/services/toast.service';
-import { AddressBody } from '../../../shared/components/address-card';
+import { DocumentCards, DocumentHeader, PartyLink } from '../../../shared/components/documents';
 import { Icon } from '../../../shared/components/icon';
 import { Skeleton } from '../../../shared/components/skeleton';
-import { AddressSnapshot } from '../../../shared/models/api.models';
+import { salesCards } from '../sales-cards';
 import { MoneyPipe } from '../../../shared/pipes/money.pipe';
 import { DocLine, QUOTATION_STATUS_STYLE, SalesDoc, STATUS_LABELS } from '../sales.models';
 import { SalesService } from '../sales.service';
@@ -30,20 +30,16 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 /** Fiche détaillée d'un devis : en-tête (client, dates, version, statut, montant TTC, actions) et cinq onglets. */
 @Component({
   selector: 'app-quotation-detail',
-  imports: [PdfButtons, RelatedDocuments, QtyPipe, DatePipe, RouterLink, MatButtonModule, Icon, Skeleton, MoneyPipe, AddressBody, QuotationActivityTab, QuotationVersionsTab, QuotationDocumentsTab, QuotationCommentsTab],
+  imports: [PdfButtons, RelatedDocuments, QtyPipe, DatePipe, RouterLink, MatButtonModule, Icon, Skeleton, MoneyPipe, DocumentHeader, DocumentCards, PartyLink, QuotationActivityTab, QuotationVersionsTab, QuotationDocumentsTab, QuotationCommentsTab],
   template: `
     <div class="page">
-      <a class="back" routerLink="/quotations"><app-icon name="arrow_back" />Retour aux devis</a>
       @if (!d()) {<div class="card"><app-skeleton /></div>} @else {
-        <section class="card head">
-          <span class="logo"><app-icon name="request_quote" /></span>
-          <div class="id">
-            <div class="nm"><h1>Devis {{ d()!.number }}</h1><span class="chip status-chip {{ style().chip }}"><app-icon [name]="style().icon" />{{ label(d()!.status) }}</span><span class="chip off version">Version {{ d()!.version }}</span></div>
-            <div class="sub"><a [routerLink]="['/customers', d()!.customerId]" class="client">{{ d()!.customer.name }}</a>
-              <span>·</span><span>Créé le {{ d()!.issueDate | date: 'dd/MM/yyyy' : 'UTC' }}</span><span>·</span><span>Valable jusqu’au {{ d()!.validUntil | date: 'dd/MM/yyyy' : 'UTC' }}</span></div>
-          </div>
-          <div class="amount"><span class="muted">Montant TTC</span><strong>{{ d()!.totals.totalTtcMinor | money }}</strong></div>
-          <div class="acts">
+        <app-document-header icon="request_quote" [heading]="'Devis ' + d()!.number" backLink="/quotations" backLabel="Retour aux devis">
+          <div docChips><span class="chip status-chip {{ style().chip }}"><app-icon [name]="style().icon" />{{ label(d()!.status) }}</span><span class="chip off version">Version {{ d()!.version }}</span></div>
+          <div docSub><app-party-link kind="customers" [id]="d()!.customerId" [name]="d()!.customer.name" [available]="d()!.party?.available !== false" />
+            <span>Créé le {{ d()!.issueDate | date: 'dd/MM/yyyy' : 'UTC' }}</span><span>Valable jusqu’au {{ d()!.validUntil | date: 'dd/MM/yyyy' : 'UTC' }}</span></div>
+          <div docAmount class="amount"><span class="muted">Montant TTC</span><strong>{{ d()!.totals.totalTtcMinor | money }}</strong></div>
+          <div docActions class="acts">
             <app-pdf-buttons [path]="'/quotations/' + d()!.id + '/pdf'" [name]="d()!.number + '.pdf'" />
             @for (a of list(); track a.key) {
               @if (a.key === 'edit') {<a mat-stroked-button [routerLink]="['edit']"><app-icon name="edit" />Modifier</a>}
@@ -51,7 +47,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
               @else {<button mat-stroked-button type="button" [class.danger]="a.danger" (click)="a.run()"><app-icon [name]="a.icon" />{{ a.label }}</button>}
             }
           </div>
-        </section>
+        </app-document-header>
 
         @if (note(); as n) {<p class="banner {{ d()!.status }}" role="status"><app-icon [name]="style().icon" /><span>{{ n }}</span></p>}
         @if (links().length) {<div class="links">@for (l of links(); track l.label) {<a [routerLink]="l.link"><app-icon name="open_in_new" />{{ l.label }}</a>}</div>}
@@ -66,13 +62,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
           @else if (tab() === 'documents') {@for (v of [reloads()]; track v) {<app-quotation-documents [id]="d()!.id" [version]="d()!.version ?? 1" />}}
           @else if (tab() === 'comments') {<app-quotation-comments [id]="d()!.id" />}
           @else {
-            <div class="cols">
-              <section class="card client-card"><h3>Client</h3><strong>{{ d()!.customer.name }}</strong>@if (d()!.customer.code) {<span class="code">{{ d()!.customer.code }}</span>}@if (d()!.customer.taxId) {<span class="muted">MF : {{ d()!.customer.taxId }}</span>}</section>
-              <section class="card billing"><h3>Adresse de facturation</h3>@if (billing()) {<p class="pre">{{ billing() }}</p>} @else {<p class="muted">Non renseignée</p>}</section>
-              <section class="card delivery"><h3>Adresse de livraison</h3>@if (delivery(); as a) {<strong>{{ a.label }}</strong><app-address-body [a]="a" />} @else {<p class="muted">Aucune</p>}</section>
-              <section class="card delay"><h3>Délai de livraison</h3>@if (d()!.deliveryTime) {<p class="pre">{{ d()!.deliveryTime }}</p>} @else {<p class="muted">Non précisé</p>}</section>
-              <section class="card pay"><h3>Conditions de paiement</h3>@if (d()!.paymentTerms) {<p class="pre">{{ d()!.paymentTerms }}</p>@if (d()!.paymentTermsCustom) {<span class="muted small">Conditions personnalisées</span>}} @else {<p class="muted">Non précisées</p>}</section>
-            </div>
+            <app-document-cards [cards]="cards()" />
 
             <section class="card articles"><div class="table-wrap"><table class="lines">
               <thead><tr><th>Pos.</th><th>Référence</th><th>Désignation</th><th class="r">Qté</th><th class="r">P.U. HT</th><th class="r">Rem.%</th><th class="r">TVA</th><th class="r">Total HT</th></tr></thead>
@@ -101,20 +91,14 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
         </div>
       }
     </div>`,
-  styles: `.back{display:inline-flex;align-items:center;gap:6px;color:var(--muted);text-decoration:none;margin-bottom:12px;font-size:14px}.back:hover{color:var(--brand)}
-    .head{display:flex;align-items:center;gap:16px;flex-wrap:wrap;border-top:3px solid var(--accent)}.logo{display:grid;place-items:center;width:56px;height:56px;border-radius:var(--r-lg);background:var(--brand);color:#fff;flex:none;--icon-size:1.6rem}
-    .id{flex:1;min-width:240px}.nm{display:flex;align-items:center;gap:12px;flex-wrap:wrap}h1{margin:0;font-size:22px;line-height:30px;font-weight:600;letter-spacing:-.01em;overflow-wrap:anywhere}.status-chip::before{display:none}.status-chip app-icon{--icon-size:.85rem}
-    .sub{display:flex;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:14px;margin-top:4px}.client{color:var(--brand);font-weight:600;text-decoration:none}.client:hover{text-decoration:underline}
-    .amount{display:flex;flex-direction:column;align-items:flex-end;gap:2px}.amount strong{font-size:22px;color:var(--brand);font-variant-numeric:tabular-nums;white-space:nowrap}.acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;width:100%;border-top:1px solid var(--border);padding-top:12px}.danger{color:var(--danger)}
-    .banner{display:flex;gap:10px;align-items:flex-start;margin:12px 0 0;padding:10px 14px;border-radius:var(--r-md);border:1px solid var(--brand-200);background:var(--brand-50)}.banner.expired,.banner.draft{border-color:var(--accent-300);background:var(--accent-50)}.banner.refused{border-color:var(--danger-200);background:var(--danger-50)}
+  styles: `.banner{display:flex;gap:10px;align-items:flex-start;margin:12px 0 0;padding:10px 14px;border-radius:var(--r-md);border:1px solid var(--brand-200);background:var(--brand-50)}.banner.expired,.banner.draft{border-color:var(--accent-300);background:var(--accent-50)}.banner.refused{border-color:var(--danger-200);background:var(--danger-50)}
     .links{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px}.links a{display:inline-flex;gap:6px;align-items:center;color:var(--brand)}
-    .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0}.version::before{display:none}.tab{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border:1px solid var(--border-strong);border-radius:999px;background:var(--surface);color:var(--text-2);font:inherit;font-size:14px;font-weight:500;cursor:pointer;transition:all var(--t-fast) var(--ease)}
+    .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0}.tab{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border:1px solid var(--border-strong);border-radius:999px;background:var(--surface);color:var(--text-2);font:inherit;font-size:14px;font-weight:500;cursor:pointer;transition:all var(--t-fast) var(--ease)}
     .tab:hover{border-color:var(--brand);color:var(--brand)}.tab:focus-visible{outline:none;box-shadow:var(--ring)}.tab.on{background:var(--brand);border-color:var(--brand);color:#fff}.tab app-icon{--icon-size:1rem}
-    .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:16px}.cols section{display:flex;flex-direction:column;gap:4px;overflow-wrap:anywhere}h3{margin:0 0 8px;font-size:14px;font-weight:600}.code{font-weight:600;color:var(--brand)}.pre{margin:0;white-space:pre-wrap}.small{font-size:12px}.cols p{margin:0}
+    h3{margin:0 0 8px;font-size:14px;font-weight:600}.pre{margin:0;white-space:pre-wrap}
     .lines{width:100%;border-collapse:collapse;min-width:760px}.lines th,.lines td{padding:10px 8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}.lines th{color:var(--muted);font-weight:600;font-size:12px;white-space:nowrap}.r{text-align:right!important;font-variant-numeric:tabular-nums}.pos{font-weight:600}.ref{color:var(--brand);overflow-wrap:anywhere}.des{min-width:200px;overflow-wrap:anywhere}td.r{white-space:nowrap}
     .bottom{display:flex;gap:16px;flex-wrap:wrap;margin-top:16px;align-items:flex-start;justify-content:flex-end}.notes{flex:1;min-width:260px}.totals{width:420px;max-width:100%}.totals div{display:flex;justify-content:space-between;gap:12px;padding:3px 0}.totals .b{font-weight:600;border-top:1px solid var(--border);margin-top:4px;padding-top:6px}.totals .s{font-size:13px;color:var(--muted)}.ttc{font-size:16px;color:var(--brand)}
-    @media (max-width:720px){.lines{min-width:0}.lines thead{display:none}.lines,.lines tbody,.lines tr{display:block}.lines tr{border:1px solid var(--border);border-radius:var(--r-md);margin-bottom:10px;padding:6px 0}.lines td{display:flex;justify-content:space-between;gap:16px;border:0;padding:3px 14px;text-align:right!important;min-width:0;white-space:normal}.lines td::before{content:attr(data-label);color:var(--muted);font-size:12px;font-weight:600;flex:none;text-align:left}}
-    @media (max-width:600px){.amount{align-items:flex-start;width:100%}.logo{width:44px;height:44px}h1{font-size:19px}.acts{justify-content:flex-start}}`,
+    @media (max-width:720px){.lines{min-width:0}.lines thead{display:none}.lines,.lines tbody,.lines tr{display:block}.lines tr{border:1px solid var(--border);border-radius:var(--r-md);margin-bottom:10px;padding:6px 0}.lines td{display:flex;justify-content:space-between;gap:16px;border:0;padding:3px 14px;text-align:right!important;min-width:0;white-space:normal}.lines td::before{content:attr(data-label);color:var(--muted);font-size:12px;font-weight:600;flex:none;text-align:left}}`,
 })
 export class QuotationDetail {
   id = input.required<string>();
@@ -127,12 +111,7 @@ export class QuotationDetail {
   list = computed(() => { const d = this.d(); return d ? this.actions.list(d, () => this.load()) : []; });
   vatText = (v: { regime: string; ratePct?: number }) => (v.regime === 'taxable' ? `${v.ratePct} %` : ({ zero: '0 %', exempt: 'exonéré', suspended: 'suspension' } as Record<string, string>)[v.regime]);
   delivered = (l: DocLine) => (l.deliveredQty ?? 0) > 0 && l.kind !== 'service';
-  billing = () => { const a = (this.d()!.customer as { address?: { street?: string; city?: string; postalCode?: string; country?: string } }).address; return a ? [a.street, [a.postalCode, a.city].filter(Boolean).join(' '), a.country].filter(Boolean).join('\n') : ''; };
-  delivery = computed<AddressSnapshot | null>(() => {
-    const d = this.d(); if (!d) return null; if (d.deliveryAddress) return d.deliveryAddress;
-    const s = d.customer.shippingAddress; // documents antérieurs aux adresses multiples
-    return s && (s.street || s.city) ? { addressId: null, label: 'Adresse de livraison', street: s.street ?? '', city: s.city ?? null, postalCode: s.postalCode ?? null, country: s.country ?? null, contactName: null, contactPhone: null, contactPhoneInfo: null, mapsUrl: null, instructions: null } : null;
-  });
+  cards = computed(() => { const d = this.d(); return d ? salesCards(d, 'quotations', this.auth.has('customers:view')) : []; });
   /** Résumé de la dernière étape : envoi, décision ou expiration. */
   note = computed(() => {
     const d = this.d(); if (!d) return '';

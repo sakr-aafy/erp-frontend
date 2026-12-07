@@ -5,7 +5,7 @@ import { Component, input } from '@angular/core';
   selector: 'app-page-header',
   template: `
     <div class="head">
-      <div class="titles"><h1>{{ title() }}</h1>@if (subtitle()) {<p class="muted">{{ subtitle() }}</p>}</div>
+      <div class="titles"><h1>{{ title() }}</h1>@if (subtitle()) {<p class="muted">{{ subtitle() }}</p>}<ng-content select="[headerSub]" /></div>
       <div class="actions"><ng-content /></div>
     </div>`,
   styles: `.head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px 24px;flex-wrap:wrap;margin-bottom:24px}
